@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { creators, user, profiles } from "@/db/schema";
-import { eq, and, or, ilike } from "drizzle-orm";
+import { eq, and, or, like } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -36,8 +36,8 @@ export async function GET(req: NextRequest) {
         and(
           eq(creators.status, "active"),
           or(
-            ilike(user.name,        `%${q}%`),
-            ilike(profiles.username, `%${q}%`),
+            like(user.name,        `%${q}%`),
+            like(profiles.username, `%${q}%`),
           )
         )
       )

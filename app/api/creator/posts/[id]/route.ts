@@ -87,7 +87,7 @@ export async function DELETE(
     await db
       .update(creators)
       .set({
-        postCount: sql`GREATEST(${creators.postCount} - 1, 0)`,
+        postCount: sql`MAX(${creators.postCount} - 1, 0)`,
         updatedAt: new Date(),
       })
       .where(eq(creators.id, post.post.creatorId));

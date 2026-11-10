@@ -29,16 +29,18 @@ export const applyForCreatorSchema = z.object({
     .min(50, "Please provide at least 50 characters explaining why you want to be a creator")
     .max(1000),
   subscriptionPrice: z.number()
-    .min(299, "Minimum subscription price is $2.99")
-    .max(9999, "Maximum subscription price is $99.99"),
+    .int()
+    .min(299, "Minimum subscription price is 299 coins")
+    .max(9999, "Maximum subscription price is 9999 coins"),
   allowMessages: z.boolean().default(true),
 });
 
 // Creator account update schema
 export const updateCreatorAccountSchema = z.object({
   subscriptionPrice: z.number()
-    .min(299, "Minimum subscription price is $2.99")
-    .max(9999, "Maximum subscription price is $99.99")
+    .int()
+    .min(299, "Minimum subscription price is 299 coins")
+    .max(9999, "Maximum subscription price is 9999 coins")
     .optional(),
   allowMessages: z.boolean().optional(),
   bio: z.string().max(500).optional(),

@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { creators, campaigns } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { CampaignsList } from "@/components/campaigns/CampaignsList";
+import { CampaignList } from "@/components/campaigns/CampaignList";
 import Link from "next/link";
 
 export default async function CreatorCampaignsPage() {
@@ -29,7 +29,7 @@ export default async function CreatorCampaignsPage() {
     .orderBy(desc(campaigns.createdAt));
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 p-6">
+    <div className="min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900 p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
@@ -43,13 +43,13 @@ export default async function CreatorCampaignsPage() {
           </div>
           <Link
             href="/dashboard/creator/campaigns/create"
-            className="px-6 py-3 rounded-lg bg-gradient-to-r from-pink-500 to-purple-600 text-white font-semibold hover:from-pink-600 hover:to-purple-700 transition-all"
+            className="px-6 py-3 rounded-lg bg-linear-to-r from-pink-500 to-purple-600 text-white font-semibold hover:from-pink-600 hover:to-purple-700 transition-all"
           >
             + Create Campaign
           </Link>
         </div>
 
-        <CampaignsList campaigns={creatorCampaigns} isCreator={true} />
+        <CampaignList campaigns={creatorCampaigns} isCreator={true} />
       </div>
     </div>
   );

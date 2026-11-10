@@ -549,15 +549,15 @@ function StepProfile({ data, onChange }: { data: any; onChange: (k: string, v: a
         )}
       </FieldGroup>
       <FieldGroup>
-        <Label>Monthly Subscription Price <span style={{ color: P }}>*</span></Label>
+        <Label>Monthly Subscription Price (coins) <span style={{ color: P }}>*</span></Label>
         <div className="flex items-center gap-2">
-          <span className="text-[14px] font-black" style={{ color: MUTED }}>$</span>
-          <input type="number" min="0" max="999" step="0.01"
-            value={(parseInt(data.subscriptionPrice ?? "499") / 100).toFixed(2)}
-            onChange={(e) => onChange("subscriptionPrice", Math.round(parseFloat(e.target.value) * 100))}
+          <span className="text-[14px] font-black" style={{ color: MUTED }}>🪙</span>
+          <input type="number" min="0" max="9999" step="1"
+            value={parseInt(data.subscriptionPrice ?? "499")}
+            onChange={(e) => onChange("subscriptionPrice", e.target.value === "" ? 0 : Number(e.target.value))}
             className="w-28 rounded-xl border px-3.5 py-2.5 text-[13px] outline-none"
             style={{ background: "rgba(255,255,255,0.04)", borderColor: BORDER, color: TEXT, fontFamily: "inherit" }} />
-          <span className="text-[12px]" style={{ color: MUTED }}>per month · Set to 0 for free page</span>
+          <span className="text-[12px]" style={{ color: MUTED }}>per month · 100 coins = $1 · Set to 0 for free page</span>
         </div>
       </FieldGroup>
       <div className="flex flex-col gap-3">

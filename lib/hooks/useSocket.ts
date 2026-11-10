@@ -5,15 +5,6 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { io, Socket } from "socket.io-client";
 import { useSession } from "@/lib/auth/client";
 
-type Message = {
-  id: string;
-  fromUserId: string;
-  toUserId: string;
-  content: string;
-  createdAt: string;
-  isRead: boolean;
-};
-
 type UseSocketReturn = {
   socket: Socket | null;
   isConnected: boolean;
@@ -25,11 +16,13 @@ type UseSocketReturn = {
 
 export function useSocket(): UseSocketReturn {
   const { data: session } = useSession();
+  const userId = session?.user?.id;
   const socketRef = useRef<Socket | null>(null);
+  const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    if (!session?.user?.id) return;
+    if (!userId) return;
 
     console.log("[useSocket] Initializing socket connection...");
 
@@ -42,6 +35,7 @@ export function useSocket(): UseSocketReturn {
     });
 
     socketRef.current = socket;
+    setTimeout(() => setSocket(socket), 0);
 
     // Connection handlers
     socket.on("connect", () => {
@@ -49,7 +43,7 @@ export function useSocket(): UseSocketReturn {
       setIsConnected(true);
       
       // Authenticate with user ID
-      socket.emit("authenticate", session.user.id);
+      socket.emit("authenticate", userId);
     });
 
     socket.on("authenticated", (data) => {
@@ -68,7 +62,7 @@ export function useSocket(): UseSocketReturn {
       try {
         await fetch("/api/socket");
         socket.connect();
-      } catch (err) {
+      } catch {
         console.error("[useSocket] Failed to initialize socket server");
       }
     });
@@ -86,12 +80,14 @@ export function useSocket(): UseSocketReturn {
       socket.off("connect_error");
       socket.off("error");
       socket.disconnect();
+      socketRef.current = null;
+      setSocket(null);
     };
-  }, [session?.user?.id]);
+  }, [userId]);
 
   // Send message
   const sendMessage = useCallback((toUserId: string, content: string) => {
-    if (!socketRef.current || !session?.user?.id) {
+    if (!socketRef.current || !userId) {
       console.error("[useSocket] Cannot send message: not connected or not authenticated");
       return;
     }
@@ -99,43 +95,43 @@ export function useSocket(): UseSocketReturn {
     console.log("[useSocket] Sending message to:", toUserId);
     
     socketRef.current.emit("send_message", {
-      fromUserId: session.user.id,
+      fromUserId: userId,
       toUserId,
       content,
     });
-  }, [session?.user?.id]);
+  }, [userId]);
 
   // Mark messages as read
   const markAsRead = useCallback((otherUserId: string) => {
-    if (!socketRef.current || !session?.user?.id) return;
+    if (!socketRef.current || !userId) return;
 
     socketRef.current.emit("mark_read", {
-      userId: session.user.id,
+      userId,
       otherUserId,
     });
-  }, [session?.user?.id]);
+  }, [userId]);
 
   // Typing indicators
   const startTyping = useCallback((toUserId: string) => {
-    if (!socketRef.current || !session?.user?.id) return;
+    if (!socketRef.current || !userId) return;
 
     socketRef.current.emit("typing_start", {
-      fromUserId: session.user.id,
+      fromUserId: userId,
       toUserId,
     });
-  }, [session?.user?.id]);
+  }, [userId]);
 
   const stopTyping = useCallback((toUserId: string) => {
-    if (!socketRef.current || !session?.user?.id) return;
+    if (!socketRef.current || !userId) return;
 
     socketRef.current.emit("typing_stop", {
-      fromUserId: session.user.id,
+      fromUserId: userId,
       toUserId,
     });
-  }, [session?.user?.id]);
+  }, [userId]);
 
   return {
-    socket: socketRef.current,
+    socket,
     isConnected,
     sendMessage,
     markAsRead,

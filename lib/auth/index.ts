@@ -13,9 +13,9 @@ export const auth = betterAuth({
   secret:  process.env.BETTER_AUTH_SECRET!,
   baseURL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000",
 
-  // ── Drizzle + Neon adapter ────────────────────────────────────────────────
+  // ── Drizzle + Turso adapter ───────────────────────────────────────────────
   database: drizzleAdapter(db, {
-    provider: "pg",
+    provider: "sqlite",
     schema: {
       user:         schema.user,
       session:      schema.session,

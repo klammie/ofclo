@@ -4,10 +4,24 @@
 import { useState } from "react";
 import { ApplicationCard } from "./ApplicationCard";
 
-export function ApplicationsList({ applications }) {
+interface Application {
+  id: string;
+  display_name: string;
+  user_name: string;
+  user_email: string;
+  created_at: string | Date;
+  content_type: string;
+  expected_revenue?: string | null;
+  bio: string;
+  why: string;
+  social_links?: string;
+  status: "pending" | "approved" | "rejected" | string;
+}
+
+export function ApplicationsList({ applications }: { applications: Application[] }) {
   const [filter, setFilter] = useState<"all" | "pending" | "approved" | "rejected">("pending");
 
-  const filteredApps = applications.filter(app => 
+  const filteredApps = applications.filter(app =>
     filter === "all" ? true : app.status === filter
   );
 
@@ -22,14 +36,14 @@ export function ApplicationsList({ applications }) {
       {/* Filter Tabs */}
       <div className="flex gap-2 bg-gray-900/50 backdrop-blur-sm rounded-2xl border border-white/10 p-2">
         {[
-          { value: "all", label: "All" },
-          { value: "pending", label: `Pending (${counts.pending})` },
-          { value: "approved", label: `Approved (${counts.approved})` },
-          { value: "rejected", label: `Rejected (${counts.rejected})` },
+          { value: "all" as const, label: "All" },
+          { value: "pending" as const, label: `Pending (${counts.pending})` },
+          { value: "approved" as const, label: `Approved (${counts.approved})` },
+          { value: "rejected" as const, label: `Rejected (${counts.rejected})` },
         ].map((tab) => (
           <button
             key={tab.value}
-            onClick={() => setFilter(tab.value as any)}
+            onClick={() => setFilter(tab.value)}
             className={`flex-1 py-2 px-4 rounded-lg font-semibold transition-colors ${
               filter === tab.value
                 ? "bg-pink-500 text-white"

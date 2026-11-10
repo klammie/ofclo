@@ -9,12 +9,12 @@ import {
   userCoinBalance,
 } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { verifyMaxelPaySignature } from "@/lib/maxelpay";
+import { verifyMaxelPaySignature } from "@/lib/nowpayments";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function ack() {
-  // MaxelPay expects a 200 to stop retrying
+  // NowPayments expects a 200 to stop retrying
   return NextResponse.json({ received: true }, { status: 200 });
 }
 
@@ -22,30 +22,30 @@ function ack() {
 
 export async function POST(req: NextRequest) {
   const rawBody  = await req.text();
-  const signature = req.headers.get("x-maxelpay-signature");
+  const signature = req.headers.get("x-nowpayments-sig");
 
   // ── Signature verification ─────────────────────────────────────────────────
-  // In staging you can temporarily set MAXELPAY_SKIP_SIG_VERIFY=true in your
+  // In staging you can temporarily set NOWPAYMENTS_SKIP_SIG_VERIFY=true in your
   // .env to bypass this while you confirm the exact signing scheme.
   // NEVER set this in production.
-  const skipVerify = process.env.MAXELPAY_SKIP_SIG_VERIFY === "true"
+  const skipVerify = process.env.NOWPAYMENTS_SKIP_SIG_VERIFY === "true"
     && process.env.NODE_ENV !== "production";
 
   if (!skipVerify) {
     const isValid = verifyMaxelPaySignature(rawBody, signature);
     if (!isValid) {
       console.error(
-        "[maxelpay/webhook] Signature verification failed.\n" +
+        "[nowpayments/webhook] Signature verification failed.\n" +
         `  Received: ${signature}\n` +
         "  If this keeps happening in staging, confirm the signing scheme\n" +
-        "  with support@maxelpay.com and update verifyMaxelPaySignature().\n" +
-        "  You can set MAXELPAY_SKIP_SIG_VERIFY=true in .env.local to bypass\n" +
+        "  with the NowPayments dashboard and update verifyMaxelPaySignature().\n" +
+        "  You can set NOWPAYMENTS_SKIP_SIG_VERIFY=true in .env.local to bypass\n" +
         "  during testing (never in production)."
       );
       return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
     }
   } else {
-    console.warn("[maxelpay/webhook] ⚠️  Signature verification SKIPPED (dev mode)");
+    console.warn("[nowpayments/webhook] ⚠️  Signature verification SKIPPED (dev mode)");
   }
 
   // ── Parse payload ──────────────────────────────────────────────────────────
@@ -71,18 +71,18 @@ export async function POST(req: NextRequest) {
   try {
     payload = JSON.parse(rawBody);
   } catch {
-    console.error("[maxelpay/webhook] Failed to parse JSON body");
+    console.error("[nowpayments/webhook] Failed to parse JSON body");
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
   const { event, data } = payload;
   const { sessionId, txHash, orderId } = data;
 
-  console.log(`[maxelpay/webhook] event=${event} sessionId=${sessionId} orderId=${orderId}`);
+  console.log(`[nowpayments/webhook] event=${event} sessionId=${sessionId} orderId=${orderId}`);
 
   if (!sessionId) {
-    console.error("[maxelpay/webhook] Missing sessionId in payload");
-    return ack(); // ack so MaxelPay doesn't retry a malformed event forever
+    console.error("[nowpayments/webhook] Missing sessionId in payload");
+    return ack(); // ack so NowPayments doesn't retry a malformed event forever
   }
 
   try {
@@ -92,14 +92,14 @@ export async function POST(req: NextRequest) {
     });
 
     if (!mpSession) {
-      console.warn(`[maxelpay/webhook] Unknown sessionId: ${sessionId} — acking to stop retries`);
+      console.warn(`[nowpayments/webhook] Unknown sessionId: ${sessionId} — acking to stop retries`);
       return ack();
     }
 
     // ── Idempotency guard ─────────────────────────────────────────────────────
     // If we already processed this as "paid", don't double-credit.
     if (mpSession.status === "paid" && event === "payment.completed") {
-      console.log(`[maxelpay/webhook] Already processed session ${sessionId} — skipping`);
+      console.log(`[nowpayments/webhook] Already processed session ${sessionId} — skipping`);
       return ack();
     }
 
@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
               .where(eq(userWallet.userId, mpSession.userId)),
           ]);
 
-          console.log(`[maxelpay/webhook] ✅ Deposit credited: +$${(mpSession.amountCents / 100).toFixed(2)} for user ${mpSession.userId}`);
+          console.log(`[nowpayments/webhook] ✅ Deposit credited: +$${(mpSession.amountCents / 100).toFixed(2)} for user ${mpSession.userId}`);
         }
 
         // ── coin_purchase ────────────────────────────────────────────────────
@@ -192,7 +192,7 @@ export async function POST(req: NextRequest) {
             })
             .where(eq(subscriptions.id, mpSession.linkedSubId));
 
-          console.log(`[maxelpay/webhook] ✅ Subscription confirmed: ${mpSession.linkedSubId}`);
+          console.log(`[nowpayments/webhook] ✅ Subscription confirmed: ${mpSession.linkedSubId}`);
         }
 
         break;
@@ -222,7 +222,7 @@ export async function POST(req: NextRequest) {
             .where(eq(subscriptions.id, mpSession.linkedSubId));
         }
 
-        console.log(`[maxelpay/webhook] ❌ Payment ${event} for session ${sessionId}`);
+        console.log(`[nowpayments/webhook] ❌ Payment ${event} for session ${sessionId}`);
         break;
       }
 
@@ -234,25 +234,25 @@ export async function POST(req: NextRequest) {
         // Don't credit anything — underpayment needs manual resolution.
         // Log clearly for your ops team.
         console.warn(
-          `[maxelpay/webhook] ⚠️  PARTIAL PAYMENT for session ${sessionId}\n` +
+          `[nowpayments/webhook] ⚠️  PARTIAL PAYMENT for session ${sessionId}\n` +
           `  Required: $${data.amount} | Paid: $${data.paidAmount ?? "?"}\n` +
           `  User: ${mpSession.userId} | Purpose: ${mpSession.purpose}\n` +
-          `  Manual action required — contact user or refund via MaxelPay dashboard.`
+          `  Manual action required — contact user or refund via NowPayments dashboard.`
         );
         break;
       }
 
       case "payment.overpaid": {
         // Treat as paid — credit the expected amount, not the overpaid amount.
-        // MaxelPay typically refunds the difference automatically.
+        // NowPayments typically refunds the difference automatically.
         await db.update(maxelpaySessions)
           .set({ status: "paid", updatedAt: new Date() })
           .where(eq(maxelpaySessions.id, mpSession.id));
 
         console.warn(
-          `[maxelpay/webhook] ⚠️  OVERPAYMENT for session ${sessionId}\n` +
+          `[nowpayments/webhook] ⚠️  OVERPAYMENT for session ${sessionId}\n` +
           `  Required: $${data.amount} | Paid: $${data.totalPaidUsd ?? data.paidAmount ?? "?"}\n` +
-          `  Treating as completed — MaxelPay should refund the difference.`
+          `  Treating as completed — NowPayments should refund the difference.`
         );
 
         // Re-use the payment.completed logic by falling through
@@ -299,14 +299,14 @@ export async function POST(req: NextRequest) {
       }
 
       default:
-        console.log(`[maxelpay/webhook] Unhandled event type: ${event} — acking`);
+        console.log(`[nowpayments/webhook] Unhandled event type: ${event} — acking`);
     }
 
     return ack();
 
   } catch (e: any) {
-    console.error("[maxelpay/webhook] ERROR:", e?.message ?? e);
-    // Return 500 so MaxelPay retries delivery on processing errors
+    console.error("[nowpayments/webhook] ERROR:", e?.message ?? e);
+    // Return 500 so NowPayments retries delivery on processing errors
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }

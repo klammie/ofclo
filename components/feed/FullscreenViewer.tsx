@@ -1,9 +1,8 @@
 "use client";
-
+import Image from "next/image";
 import { useState, useEffect, useCallback, useRef } from "react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
 interface FullscreenImage {
   url: string;
   caption?: string | null;
@@ -12,10 +11,8 @@ interface FullscreenImage {
 }
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
-
 export function useFullscreen() {
   const [image, setImage] = useState<FullscreenImage | null>(null);
-
   const open  = useCallback((img: FullscreenImage) => setImage(img), []);
   const close = useCallback(() => setImage(null), []);
 
@@ -35,7 +32,6 @@ export function useFullscreen() {
 }
 
 // ─── Fullscreen Viewer Component ──────────────────────────────────────────────
-
 interface FullscreenViewerProps {
   image: FullscreenImage;
   onClose: () => void;
@@ -91,7 +87,7 @@ export function FullscreenViewer({ image, onClose }: FullscreenViewerProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center"
+      className="fixed inset-0 z-9999 flex items-center justify-center"
       style={{ background: "rgba(0,0,0,0.96)" }}
       onClick={onClose}
     >
@@ -104,7 +100,8 @@ export function FullscreenViewer({ image, onClose }: FullscreenViewerProps) {
         {/* Creator info */}
         <div className="flex items-center gap-2.5">
           {image.creatorAvatar && (
-            <img src={image.creatorAvatar} alt=""
+            <Image src={image.creatorAvatar} alt=""
+              width={32} height={32}
               className="size-8 rounded-full object-cover border border-white/20" />
           )}
           {image.creatorName && (
@@ -125,7 +122,6 @@ export function FullscreenViewer({ image, onClose }: FullscreenViewerProps) {
               <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/>
             </svg>
           </button>
-
           {/* Zoom out */}
           <button
             onClick={() => { const n = Math.max(scale - 0.5, 1); setScale(n); setZoomed(n > 1); if (n === 1) setPos({ x: 0, y: 0 }); }}
@@ -137,7 +133,6 @@ export function FullscreenViewer({ image, onClose }: FullscreenViewerProps) {
               <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M8 11h6"/>
             </svg>
           </button>
-
           {/* Download */}
           <a
             href={image.url}
@@ -153,7 +148,6 @@ export function FullscreenViewer({ image, onClose }: FullscreenViewerProps) {
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
           </a>
-
           {/* Close */}
           <button
             onClick={onClose}
@@ -189,10 +183,11 @@ export function FullscreenViewer({ image, onClose }: FullscreenViewerProps) {
             </svg>
           </div>
         )}
-
-        <img
+        <Image
           src={image.url}
           alt={image.caption ?? "Full size image"}
+          width={1920}
+          height={1080}
           onLoad={() => setLoaded(true)}
           style={{
             maxWidth:      zoomed ? "none" : "90vw",

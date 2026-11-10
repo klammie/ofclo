@@ -2,11 +2,12 @@
 import { notFound } from "next/navigation";
 import { db } from "@/db";
 import { creators, profiles, user, subscriptions, posts } from "@/db/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
 import { getSession } from "@/lib/auth/guard";
 import { CreatorProfileDashboard } from "@/components/profile/CreatorProfileDashboard";
 import { getSuggestedCreators } from "@/lib/queries/suggested-creators";
 import { SuggestedCreatorsSidebar } from "@/components/feed/SuggestedCreatorFeed";
+import { recordQuestAction } from "@/lib/quest-progress.service";
 
 
 export default async function CreatorProfilePage({
@@ -47,6 +48,9 @@ export default async function CreatorProfilePage({
   const session      = await getSession();
   const currentUserId = session?.user?.id ?? null;
   const isOwnProfile = currentUserId === userRow.id;
+  if (session?.user.role === "user" && !isOwnProfile) {
+    await recordQuestAction(session.user.id, "view_profile");
+  }
 
   // ── Subscription status ────────────────────────────────────────────────────
   let isSubscribed      = false;
@@ -81,7 +85,7 @@ export default async function CreatorProfilePage({
         eq(posts.status,    "published"),
       )
     )
-    .orderBy(desc(posts.createdAt))
+    .orderBy(desc(sql`coalesce(${posts.publishedAt}, ${posts.createdAt})`), desc(posts.createdAt))
     .limit(30);
 
   // ── Suggested creators ─────────────────────────────────────────────────────
@@ -107,10 +111,10 @@ export default async function CreatorProfilePage({
     subscriberCount: creatorRow.subscriberCount ?? 0,
     postCount:       creatorRow.postCount        ?? 0,
     standardPrice:   creatorRow.standardPrice != null
-                       ? Number(creatorRow.standardPrice) / 100   // stored as cents
+                       ? Number(creatorRow.standardPrice)
                        : null,
     vipPrice:        creatorRow.vipPrice != null
-                       ? Number(creatorRow.vipPrice)              // stored as dollars
+                       ? Math.round(Number(creatorRow.vipPrice) * 100)
                        : null,
     isCreator:       true,
     creatorId:       creatorRow.id,
@@ -126,7 +130,7 @@ export default async function CreatorProfilePage({
     thumbnailUrl: p.thumbnailUrl ?? null,
     duration:     p.duration     ?? null,
     isLocked:     p.isLocked     ?? false,
-    ppvPrice:     p.ppvPrice     ?? null,
+    ppvPrice:     p.ppvPrice != null ? Number(p.ppvPrice) : null,
     likeCount:    p.likeCount    ?? 0,
     commentCount: p.commentCount ?? 0,
     createdAt:    p.createdAt,
@@ -157,7 +161,7 @@ return (
 
       {/* ── Right: fixed sidebar — identical to feed page ── */}
       {suggestedCreators.length > 0 && (
-      <aside className="hidden lg:block w-72 flex-shrink-0">
+      <aside className="hidden lg:block w-72 shrink-0">
   <div
     style={{
       position:       "fixed",

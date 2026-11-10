@@ -3,10 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { user, profiles, creators, agencies, account, agencyCreators } from "@/db/schema";
+import { user, profiles, creators, agencies, agencyCreators } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import bcrypt from "bcryptjs";
+import { getDefaultAgencyId, linkCreatorToAgency } from "@/lib/agency-assignment";
 
 async function getAgencyId(userId: string): Promise<string> {
   const [agency] = await db
@@ -37,7 +38,8 @@ export async function POST(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const agencyId = await getAgencyId(session.user.id);
+  const creatingAgencyId = await getAgencyId(session.user.id);
+  const agencyId = await getDefaultAgencyId();
   const body = await req.json().catch(() => ({}));
 
   const {
@@ -103,10 +105,10 @@ const newUserId = createdUser.id;
       userId:          newUserId,
       agencyId,
       bio:             bio?.trim() ?? null,
-      // standardPrice is integer cents
-      standardPrice:   standardPrice != null ? Math.round(Number(standardPrice) * 100) : 999,
-      // vipPrice is decimal dollars string
-      vipPrice:        vipPrice != null ? Number(vipPrice).toFixed(2) : "24.99",
+      // Standard prices are stored as cents; one cent equals one coin.
+      standardPrice:   standardPrice != null ? Math.round(Number(standardPrice)) : 999,
+      // VIP prices are stored as dollar decimals.
+      vipPrice:        vipPrice != null ? (Number(vipPrice) / 100).toFixed(2) : "24.99",
       isVerified:      false,
       status:          "active",
       subscriberCount: 0,
@@ -115,11 +117,13 @@ const newUserId = createdUser.id;
       updatedAt:       new Date(),
     }).returning();
 
-    await db.insert(agencyCreators).values({
-      agencyId:  agencyId,   // the real agency UUID
-      creatorId: creator.id,
-      createdAt: new Date(),
-    }).onConflictDoNothing();
+    await linkCreatorToAgency(creator.id, agencyId);
+    if (creatingAgencyId !== agencyId) {
+      await db.insert(agencyCreators).values({
+        agencyId: creatingAgencyId,
+        creatorId: creator.id,
+      }).onConflictDoNothing();
+    }
 
     if (sendWelcomeEmail) {
       fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/auth/forget-password`, {

@@ -7,15 +7,15 @@
 //   npx tsx scripts/backfill-video-metadata.ts
 //
 // Requires ffmpeg + ffprobe installed locally:
-//   npm install fluent-ffmpeg @ffprobe-installer/ffprobe @ffmpeg-installer/ffmpeg
+//   npm install fluent-ffmpeg ffprobe-static ffmpeg-static
 
 import { db } from "../src/db";
 import { posts } from "../src/db/schema";
 import { eq, isNull, and } from "drizzle-orm";
 import { BlobServiceClient } from "@azure/storage-blob";
 import ffmpeg from "fluent-ffmpeg";
-import ffprobeInstaller from "@ffprobe-installer/ffprobe";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import ffprobePath from "ffprobe-static";
+import ffmpegPath from "ffmpeg-static";
 import { writeFile, unlink, readFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -23,8 +23,8 @@ import { randomUUID } from "crypto";
 import * as https from "https";
 import * as http from "http";
 
-ffmpeg.setFfprobePath(ffprobeInstaller.path);
-ffmpeg.setFfmpegPath(ffmpegInstaller.path);
+ffmpeg.setFfprobePath(ffprobePath as string);
+ffmpeg.setFfmpegPath(ffmpegPath as string);
 
 // ─── Azure setup ──────────────────────────────────────────────────────────────
 const blobServiceClient = BlobServiceClient.fromConnectionString(

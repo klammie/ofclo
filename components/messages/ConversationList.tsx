@@ -1,17 +1,59 @@
 "use client";
-
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import Image from "next/image";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
-const V      = "#7c3aed";
-const P      = "#ef3976";
-const GRAD   = `linear-gradient(135deg, ${V}, ${P})`;
-const BORDER = "rgba(124,58,237,0.15)";
-const TEXT   = "#f0eaff";
-const MUTED  = "rgba(240,234,255,0.45)";
+const V = "#7c3aed";
+const P = "#ef3976";
+const GRAD = `linear-gradient(135deg, ${V}, ${P})`;
+const BORDER = "rgba(124,58,237,0.10)";
+const BORDER_STRONG = "rgba(124,58,237,0.20)";
+const TEXT = "#e8e4f0";
+const MUTED = "rgba(232,228,240,0.50)";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+const LIST_STYLES = `
+  @keyframes clFadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes clFloat {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-6px); }
+  }
+  @keyframes clPulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.45; }
+  }
+
+  .cl-row-idle {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .cl-row-idle:hover {
+    background: rgba(124,58,237,0.06);
+    transform: translateX(2px);
+  }
+  .cl-row-idle:active,
+  .cl-row-active:active {
+    transform: scale(0.985);
+  }
+  .cl-row-active {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .cl-input {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .cl-input:focus {
+    border-color: rgba(124,58,237,0.45) !important;
+    box-shadow: 0 0 0 3px rgba(124,58,237,0.08);
+    background: rgba(255,255,255,0.05) !important;
+  }
+  .cl-input::placeholder { color: rgba(232,228,240,0.28); }
+`;
+
+// ─── Types ───────────────────────────────────────────────────────────────────
 interface Conversation {
   id:                  string;
   conversationId?:     string;
@@ -19,8 +61,8 @@ interface Conversation {
   participant2Id:      string;
   lastMessageContent:  string | null;
   lastMessageAt:       string | Date | null;
-  lastMessageSenderId: string | null;   // ← who sent the last message
-  unreadCount?:        number;          // ← from getUserConversations CASE WHEN
+  lastMessageSenderId: string | null;
+  unreadCount?:        number;
   unreadCountUser1:    number;
   unreadCountUser2:    number;
   otherUser?: {
@@ -32,33 +74,27 @@ interface Conversation {
   };
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 function relTime(date: string | Date | null): string {
   if (!date) return "";
-
   let d: Date;
   if (date instanceof Date) {
     d = date;
   } else {
-    // Normalize postgres timestamp:
-    // "2026-08-02 19:17:23.42731" → "2026-08-02T19:17:23.427Z"
     const normalized = String(date)
-      .replace(" ", "T")           // space → T
-      .replace(/(\.\d{3})\d+/, "$1") // truncate fractional seconds to 3 digits
-      .replace(/([+-]\d{2}:\d{2})?$/, (tz) => tz || "Z"); // append Z if no timezone
+      .replace(" ", "T")
+      .replace(/(.\d{3})\d+/, "$1")
+      .replace(/([+-]\d{2}:\d{2})?$/, (tz) => tz || "Z");
     d = new Date(normalized);
   }
-
   if (isNaN(d.getTime())) return "";
-
   const diff = Date.now() - d.getTime();
   const m    = Math.floor(diff / 60000);
   const h    = Math.floor(diff / 3600000);
   const days = Math.floor(diff / 86400000);
-
-  if (m < 1)   return "just now";
-  if (m < 60)  return `${m}m ago`;
-  if (h < 24)  return `${h}h ago`;
+  if (m < 1)    return "just now";
+  if (m < 60)   return `${m}m ago`;
+  if (h < 24)   return `${h}h ago`;
   if (days < 7) return `${days}d ago`;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
@@ -73,50 +109,17 @@ function avatarGrad(id: string) {
   return GRADIENTS[id.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % GRADIENTS.length];
 }
 
-// ─── Avatar ───────────────────────────────────────────────────────────────────
-function Avatar({ user, size = 44, unread = false }: {
-  user: NonNullable<Conversation["otherUser"]>; size?: number; unread?: boolean;
-}) {
-  const url = user.avatarUrl ?? user.image ?? null;
-  return (
-    <div className="relative flex-shrink-0">
-      <div
-        className="rounded-full overflow-hidden flex items-center justify-center font-black text-white"
-        style={{
-          width: size, height: size,
-          background:  url ? "transparent" : avatarGrad(user.id),
-          fontSize:    size * 0.36,
-          border:      unread ? `2px solid ${P}` : `2px solid rgba(124,58,237,0.3)`,
-          boxShadow:   unread ? `0 0 10px rgba(239,57,118,0.35)` : "none",
-        }}
-      >
-        {url
-          ? <img src={url} alt={user.name} className="size-full object-cover" />
-          : user.name.charAt(0).toUpperCase()
-        }
-      </div>
-      {/* Online dot */}
-      <span className="absolute bottom-0 right-0 size-3 rounded-full bg-green-400 border-2"
-        style={{ borderColor: "#1a1635" }} />
-    </div>
-  );
-}
-
 // ─── Conversation row ─────────────────────────────────────────────────────────
-// Replace the ConversationRow function in ConversationList.tsx
-
-function ConversationRow({ conv, currentUserId, isActive, onClick }: {
-  conv: Conversation; currentUserId: string; isActive: boolean; onClick: () => void;
+function ConversationRow({ conv, currentUserId, isActive, onClick, index }: {
+  conv: Conversation; currentUserId: string; isActive: boolean; onClick: () => void; index: number;
 }) {
   const other = conv.otherUser;
-
   const unread = (() => {
     if (conv.unreadCount !== undefined && conv.unreadCount !== null) return conv.unreadCount;
     const isP1 = conv.participant1Id === currentUserId;
     return isP1 ? (conv.unreadCountUser1 ?? 0) : (conv.unreadCountUser2 ?? 0);
   })();
   const hasUnread = unread > 0;
-
   const senderPrefix = conv.lastMessageSenderId === currentUserId ? "You: " : "";
 
   if (!other) return null;
@@ -124,73 +127,85 @@ function ConversationRow({ conv, currentUserId, isActive, onClick }: {
   return (
     <button
       onClick={onClick}
-      className="w-full flex items-center gap-3 px-4 py-4 transition-all text-left active:scale-[0.98] border-l-2"
+      className={`relative flex w-full items-center gap-3 px-4 py-3.5 text-left ${isActive ? "cl-row-active" : "cl-row-idle"}`}
       style={{
-        background:  isActive ? "rgba(124,58,237,0.12)" : "transparent",
-        borderColor: isActive ? V : "transparent",
-        minHeight:   72,
+        background: isActive ? "rgba(124,58,237,0.10)" : "transparent",
+        border: "none",
+        cursor: "pointer",
+        animation: `clFadeUp 0.4s ease ${Math.min(index, 10) * 0.03}s both`,
       }}
     >
-      {/* Avatar — with pink dot when unread, identical to creator ConvRow */}
-      <div className="relative flex-shrink-0">
+      {/* Active indicator */}
+      {isActive && (
+        <span className="absolute left-0 top-2.5 bottom-2.5 w-0.75 rounded-r-full" style={{ background: GRAD }} />
+      )}
+
+      {/* Avatar */}
+      <div className="relative shrink-0">
         <div
-          className="size-11 rounded-full overflow-hidden flex items-center justify-center font-black text-white text-[15px]"
+          className="size-11 overflow-hidden rounded-full flex items-center justify-center font-bold text-white text-[15px] transition-transform duration-200"
           style={{
             background: other.avatarUrl ? "transparent" : avatarGrad(other.id),
-            border:     hasUnread ? `2px solid ${P}` : "2px solid rgba(124,58,237,0.3)",
-            boxShadow:  hasUnread ? `0 0 10px rgba(239,57,118,0.35)` : "none",
+            border: hasUnread ? `2px solid ${P}` : `2px solid rgba(124,58,237,0.25)`,
+            boxShadow: hasUnread ? `0 0 12px rgba(239,57,118,0.3)` : "none",
           }}
         >
-          {other.avatarUrl
-            ? <img src={other.avatarUrl} alt={other.name} className="size-full object-cover" />
-            : other.name.charAt(0).toUpperCase()
-          }
+          {other.avatarUrl ? (
+            <Image src={other.avatarUrl} alt={other.name} width={44} height={44} className="size-full object-cover" />
+          ) : (
+            other.name.charAt(0).toUpperCase()
+          )}
         </div>
-        {/* Pink dot badge — same as creator */}
         {hasUnread && (
           <span
-            className="absolute -top-0.5 -right-0.5 size-3.5 rounded-full border-2 bg-[#ef3976]"
-            style={{ borderColor: "#1a1635" }}
+            className="absolute -right-0.5 -top-0.5 size-3.5 rounded-full border-2"
+            style={{ background: P, borderColor: "#121222", animation: "clPulse 2s ease-in-out infinite" }}
           />
         )}
       </div>
 
       {/* Content */}
       <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between mb-0.5">
-          <p className="text-[13px] font-black truncate"
-            style={{ color: hasUnread ? TEXT : "rgba(240,234,255,0.75)" }}>
+        <div className="flex items-center justify-between mb-0.5 gap-2">
+          <p
+            className="text-[13px] font-bold truncate tracking-tight"
+            style={{ color: hasUnread ? TEXT : "rgba(232,228,240,0.75)" }}
+          >
             {other.name}
           </p>
-          <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+          <div className="flex items-center gap-2 shrink-0">
             {conv.lastMessageAt && (
-              <span className="text-[10px] font-bold" style={{ color: hasUnread ? P : MUTED }}>
+              <span className="text-[10px] font-bold tabular-nums" style={{ color: hasUnread ? P : "rgba(232,228,240,0.3)" }}>
                 {relTime(conv.lastMessageAt)}
               </span>
             )}
-            {/* Count badge — same as creator */}
             {hasUnread && (
               <span
-                className="min-w-[20px] h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white px-1.5"
-                style={{ background: GRAD }}
+                className="min-w-5 h-5 rounded-full flex items-center justify-center px-1.5 text-[9px] font-bold text-white tabular-nums"
+                style={{ background: GRAD, boxShadow: "0 2px 8px rgba(124,58,237,0.35)" }}
               >
                 {unread > 9 ? "9+" : unread}
               </span>
             )}
           </div>
         </div>
-        <p className="text-[12px] truncate"
-          style={{ color: hasUnread ? "rgba(240,234,255,0.65)" : MUTED, fontWeight: hasUnread ? 600 : 400 }}>
-          {conv.lastMessageContent
-            ? `${senderPrefix}${conv.lastMessageContent}`
-            : "Start a conversation…"
-          }
+        <p
+          className="text-[12px] truncate leading-relaxed"
+          style={{
+            color: hasUnread ? "rgba(232,228,240,0.7)" : MUTED,
+            fontWeight: hasUnread ? 600 : 400,
+          }}
+        >
+          {conv.lastMessageContent ? `${senderPrefix}${conv.lastMessageContent}` : "Start a conversation…"}
         </p>
       </div>
 
-      <svg className="flex-shrink-0 opacity-20 lg:hidden" width="14" height="14"
-        viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-        <path d="M9 18l6-6-6-6"/>
+      <svg
+        className="shrink-0 opacity-20 lg:hidden"
+        width="14" height="14" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      >
+        <path d="M9 18l6-6-6-6" />
       </svg>
     </button>
   );
@@ -199,15 +214,26 @@ function ConversationRow({ conv, currentUserId, isActive, onClick }: {
 // ─── Empty state ──────────────────────────────────────────────────────────────
 function EmptyState() {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-16 px-6 text-center">
-      <div className="size-14 rounded-2xl flex items-center justify-center text-2xl"
-        style={{ background: "rgba(124,58,237,0.1)", border: `1px solid ${BORDER}` }}>
+    <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center" style={{ animation: "clFadeUp 0.5s ease both" }}>
+      <div
+        className="flex size-16 items-center justify-center rounded-2xl border text-[28px]"
+        style={{ background: "rgba(124,58,237,0.07)", borderColor: BORDER, animation: "clFloat 4s ease-in-out infinite" }}
+      >
         💬
       </div>
-      <p className="text-[14px] font-black" style={{ color: TEXT }}>No conversations yet</p>
-      <p className="text-[12px]" style={{ color: MUTED }}>
-        Subscribe to a creator and send them a message
-      </p>
+      <div>
+        <p className="text-[14px] font-bold tracking-tight" style={{ color: TEXT }}>No conversations yet</p>
+        <p className="mt-1 text-[12px] leading-relaxed" style={{ color: MUTED }}>
+          Subscribe to a creator and send them a message
+        </p>
+      </div>
+      <Link
+        href="/dashboard/user/discover"
+        className="rounded-xl px-5 py-2.5 text-[12px] font-bold text-white transition-all hover:-translate-y-0.5 hover:shadow-lg active:scale-95"
+        style={{ background: GRAD, boxShadow: "0 6px 18px rgba(124,58,237,0.28)", textDecoration: "none" }}
+      >
+        Discover Creators →
+      </Link>
     </div>
   );
 }
@@ -220,91 +246,95 @@ interface ConversationListProps {
 
 export function ConversationList({ conversations, currentUserId }: ConversationListProps) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [search, setSearch]       = useState("");
+  const [activeId, setActiveId]   = useState<string | null>(null);
   const [localConvs, setLocalConvs] = useState(conversations);
-
-  console.log("[ConvList] first conv:", JSON.stringify(conversations[0], null, 2));
-  console.log("[ConvList] first conv:", {
-  unreadCount:      conversations[0]?.unreadCount,
-  unreadCountUser1: conversations[0]?.unreadCountUser1,
-  unreadCountUser2: conversations[0]?.unreadCountUser2,
-  lastMessageAt:    conversations[0]?.lastMessageAt,
-  lastMessageSenderId: conversations[0]?.lastMessageSenderId,
-});
 
   const filtered = localConvs.filter((c) =>
     !search || c.otherUser?.name.toLowerCase().includes(search.toLowerCase())
   );
 
-  
+  useEffect(() => {
+    setLocalConvs(conversations);
+  }, [conversations]);
 
   const handleOpen = useCallback((conv: Conversation) => {
     setActiveId(conv.conversationId ?? conv.id);
-
-    // Optimistically clear unread badge in the list
     setLocalConvs((prev) => prev.map((c) => {
-      const cId = c.conversationId ?? c.id;
+      const cId  = c.conversationId ?? c.id;
       const convId = conv.conversationId ?? conv.id;
       if (cId !== convId) return c;
       return { ...c, unreadCount: 0, unreadCountUser1: 0, unreadCountUser2: 0 };
     }));
-
-    // Mark all messages from the other user as read on the server
     fetch("/api/messages/read", {
       method:  "POST",
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify({ fromUserId: conv.otherUser?.id }),
     }).catch(() => {});
-
     router.push(`/dashboard/user/message/${conv.otherUser?.id}`);
   }, [router]);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full flex-col" style={{ fontFamily: "'Inter', 'Be Vietnam Pro', sans-serif" }}>
+      <style>{LIST_STYLES}</style>
 
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-4 border-b flex-shrink-0"
-        style={{ borderColor: BORDER }}>
+      <div className="flex shrink-0 items-center justify-between border-b px-4 py-3.5" style={{ borderColor: BORDER }}>
         <div className="flex items-center gap-2">
-          <p className="text-[13px] font-black" style={{ color: TEXT }}>Chats</p>
-          <span className="text-[10px] font-black rounded-full px-2 py-0.5"
-            style={{ background: "rgba(124,58,237,0.15)", color: V }}>
+          <p className="text-[13px] font-extrabold tracking-tight" style={{ color: TEXT }}>Chats</p>
+          <span
+            className="rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums"
+            style={{ background: "rgba(124,58,237,0.12)", color: "#a78bfa" }}
+          >
             {localConvs.length}
           </span>
         </div>
       </div>
 
       {/* Search */}
-      <div className="px-4 py-3 border-b flex-shrink-0" style={{ borderColor: BORDER }}>
+      <div className="shrink-0 border-b px-4 py-3" style={{ borderColor: BORDER }}>
         <div className="relative">
-          <svg className="absolute left-3 top-1/2 -translate-y-1/2" width="14" height="14"
-            viewBox="0 0 24 24" fill="none" stroke="rgba(240,234,255,0.3)" strokeWidth="2" strokeLinecap="round">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+          <svg
+            className="absolute left-3 top-1/2 -translate-y-1/2"
+            width="13" height="13" viewBox="0 0 24 24" fill="none"
+            stroke="rgba(232,228,240,0.3)" strokeWidth="2" strokeLinecap="round"
+          >
+            <circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" />
           </svg>
           <input
-            type="text" value={search} onChange={(e) => setSearch(e.target.value)}
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Search conversations…"
-            className="w-full rounded-xl border pl-9 pr-3 py-2 text-[12px] outline-none"
-            style={{ background: "rgba(255,255,255,0.04)", borderColor: BORDER, color: TEXT, fontFamily: "inherit" }}
+            className="cl-input w-full rounded-xl border pl-9 pr-3 py-2.5 text-[12px] outline-none"
+            style={{ background: "rgba(255,255,255,0.03)", borderColor: BORDER_STRONG, color: TEXT, fontFamily: "inherit" }}
           />
         </div>
       </div>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto">
-        {filtered.length === 0
-          ? <EmptyState />
-          : filtered.map((conv) => (
+      <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: "none" }}>
+        {filtered.length === 0 ? (
+          search ? (
+            <div className="flex flex-col items-center gap-3 py-16 text-center">
+              <span className="text-3xl">🔍</span>
+              <p className="text-[13px] font-bold" style={{ color: TEXT }}>No matches for &ldquo;{search}&rdquo;</p>
+            </div>
+          ) : (
+            <EmptyState />
+          )
+        ) : (
+          filtered.map((conv, i) => (
             <ConversationRow
               key={conv.conversationId ?? conv.id}
               conv={conv}
               currentUserId={currentUserId}
               isActive={activeId === (conv.conversationId ?? conv.id)}
               onClick={() => handleOpen(conv)}
+              index={i}
             />
           ))
-        }
+        )}
       </div>
     </div>
   );

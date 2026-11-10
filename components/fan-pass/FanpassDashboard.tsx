@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "react-hot-toast";
 import { getLevelFromXp } from "@/lib/xp";
+import type { FanPassVipPlan } from "@/lib/fanpass-vip-pricing";
 
 // Inline badge colour — replaces the missing levelBadgeColor export
 function levelBadgeColor(level: number): string {
@@ -17,7 +19,7 @@ import type {
   DashboardUser,
   InitialPassData,
   PassLevel,
-} from "@/types/fans-pass";
+} from "@/lib/types";
 import type {
   LiveSeason,
   LiveReward,
@@ -31,7 +33,9 @@ import RewardsTab     from "./tabs/RewardsTab";
 import QuestsTab      from "./tabs/QuestsTab";
 import LeaderboardTab from "./tabs/LeaderboardTab";
 import {LoginBonusPanel} from "./LoginBonusPanel";
+import { FanPassVipPlanDialog } from "./FanPassVipPlanDialog";
 import { LevelUpOverlay } from "./LevelUpOverlay";
+import { useSeasonQuests } from "./useSeasonQuests";
 
 function cn(...c: (string | boolean | undefined | null)[]) {
   return c.filter(Boolean).join(" ");
@@ -64,13 +68,16 @@ export default function FansPassDashboard({
   initialPassData,
   initialRewards,
   initialDayConfig,
-  initialMilestones,
   initialLeaderboard,
   user,
 }: FansPassDashboardProps) {
   const [activeTab, setActiveTab] = useState<FansPassTab>("overview");
   const [passData, setPassData]   = useState(initialPassData);
   const [rewards, setRewards]     = useState(initialRewards);
+  const { quests, loading: questsLoading, error: questsError } = useSeasonQuests(season.id);
+  const [isPurchasingVip, setIsPurchasingVip] = useState(false);
+  const [vipPlan, setVipPlan] = useState<FanPassVipPlan>("monthly");
+  const [isVipPlanDialogOpen, setIsVipPlanDialogOpen] = useState(false);
 
   const passLevel: PassLevel = getLevelFromXp(passData.totalXpEarned);
   const badgeColor = levelBadgeColor(passLevel.level);
@@ -95,6 +102,30 @@ export default function FansPassDashboard({
     } catch {}
   }
 
+  async function handlePurchaseVip() {
+    setIsPurchasingVip(true);
+    try {
+      const res = await fetch("/api/fan-pass/vip/purchase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seasonId: season.id, plan: vipPlan }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to purchase VIP Pass");
+        return;
+      }
+      toast.success("VIP Pass purchased successfully!");
+      setIsVipPlanDialogOpen(false);
+      // Refresh the page to show VIP status
+      window.location.reload();
+    } catch (err) {
+      toast.error("An error occurred while purchasing VIP Pass");
+    } finally {
+      setIsPurchasingVip(false);
+    }
+  }
+
   return (
     <div
       className="min-h-screen w-full"
@@ -102,12 +133,20 @@ export default function FansPassDashboard({
     >
       {/* Level-up celebration — fires automatically when passLevel.level increases */}
       <LevelUpOverlay passLevel={passLevel} seasonId={season.id} />
+      <FanPassVipPlanDialog
+        open={isVipPlanDialogOpen}
+        selectedPlan={vipPlan}
+        isPurchasing={isPurchasingVip}
+        onSelectPlan={setVipPlan}
+        onPurchase={handlePurchaseVip}
+        onClose={() => setIsVipPlanDialogOpen(false)}
+      />
 
       {/* ── Page header ── */}
       <div className="relative overflow-hidden border-b border-[rgba(124,58,237,0.12)] px-4 sm:px-8 pt-5 sm:pt-8 pb-5 sm:pb-6">
         {/* Glow */}
         <div
-          className="absolute -top-20 left-1/2 -translate-x-1/2 w-[600px] h-[200px] pointer-events-none"
+          className="absolute -top-20 left-1/2 -translate-x-1/2 w-150 h-150 pointer-events-none"
           style={{ background: "radial-gradient(ellipse, rgba(124,58,237,0.12) 0%, transparent 70%)" }}
         />
 
@@ -138,7 +177,7 @@ export default function FansPassDashboard({
 
             {/* Level + VIP */}
             <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2.5 bg-[rgba(255,255,255,0.04)] border border-white/[0.08] rounded-full px-4 py-2">
+              <div className="flex items-center gap-2.5 bg-[rgba(255,255,255,0.04)] border border-white/8 rounded-full px-4 py-2">
                 <div
                   className="size-7 rounded-full flex items-center justify-center text-[10px] font-black text-[#0d0d1a]"
                   style={{ background: badgeColor }}
@@ -160,15 +199,16 @@ export default function FansPassDashboard({
                 </div>
               ) : (
                 <button
-                  className="text-white rounded-full px-4 py-2 text-[11px] font-black hover:opacity-90 active:scale-[0.97] transition-all"
+                  type="button"
+                  onClick={() => setIsVipPlanDialogOpen(true)}
+                  disabled={isPurchasingVip}
+                  className="text-white rounded-full px-4 py-2 text-[11px] font-black hover:opacity-90 active:scale-[0.97] transition-all disabled:cursor-not-allowed disabled:opacity-70"
                   style={{
                     background: "linear-gradient(135deg,#7c3aed,#ef3976)",
                     boxShadow: "0 4px 16px rgba(124,58,237,0.3)",
                   }}
                 >
-                  Get VIP · {season.vipPriceCents === 0
-                    ? "Free"
-                    : `$${(season.vipPriceCents / 100).toFixed(2)}/mo`}
+                  Get VIP
                 </button>
               )}
             </div>
@@ -213,7 +253,7 @@ export default function FansPassDashboard({
                     "relative flex items-center gap-1.5 px-4 py-3 rounded-t-[10px] text-[11px] font-bold whitespace-nowrap transition-all duration-150 border-b-2",
                     isActive
                       ? "text-[#7c3aed] border-[#7c3aed] bg-[rgba(124,58,237,0.06)]"
-                      : "text-white/40 border-transparent hover:text-white/60 hover:bg-white/[0.03]"
+                      : "text-white/40 border-transparent hover:text-white/60 hover:bg-white/3"
                   )}
                 >
                   <span className="text-[13px]">{tab.icon}</span>
@@ -235,7 +275,7 @@ export default function FansPassDashboard({
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className="flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-black whitespace-nowrap flex-shrink-0 transition-all duration-150 active:scale-95"
+                className="flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-black whitespace-nowrap shrink-0 transition-all duration-150 active:scale-95"
                 style={isActive
                   ? {
                       background:  "rgba(124,58,237,0.18)",
@@ -267,9 +307,12 @@ export default function FansPassDashboard({
               user={user}
               passLevel={passLevel}
               passData={passData}
-              season={season}
-              milestones={initialMilestones}
+              quests={quests}
+              questsLoading={questsLoading}
+              questsError={questsError}
               onTabChange={(tab) => setActiveTab(tab as FansPassTab)}
+              seasonId={season.id}
+              onRefresh={refreshPassData}
             />
           )}
 
@@ -286,17 +329,18 @@ export default function FansPassDashboard({
           {activeTab === "quests" && (
             <QuestsTab
               user={user}
-              seasonId={season.id}       // ← pass seasonId so QuestsTab can fetch live tasks
+              quests={quests}
+              loading={questsLoading}
+              error={questsError}
             />
           )}
 
           {activeTab === "login-bonus" && (
             <div className="max-w-lg mx-auto">
               <LoginBonusPanel
-                seasonId={season.id}    // ← live season ID
-                dayConfig={initialDayConfig}  // ← agency-configured slots
-                className="w-full"
-                onClaim={refreshPassData}
+                seasonId={season.id}
+                isVip={user.isVip}
+                onRefresh={refreshPassData}
               />
             </div>
           )}

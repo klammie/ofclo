@@ -1,15 +1,15 @@
-// app/api/webhooks/maxelpay/payout/route.ts
+// app/api/webhooks/nowpayments/payout/route.ts
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { payouts, creators } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { verifyWebhookSignature } from "@/lib/maxelpay";
+import { verifyWebhookSignature } from "@/lib/nowpayments";
 
 
 export async function POST(req: NextRequest) {
   const rawBody   = await req.text();
-  const signature = req.headers.get("x-maxelpay-signature") ?? "";
+  const signature = req.headers.get("x-nowpayments-sig") ?? "";
 
   if (!verifyWebhookSignature(rawBody, signature)) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
 await db
   .update(creators)
   .set({
-    pendingPayout: sql`GREATEST(${creators.pendingPayout} - ${payout.netAmount}, 0)`,
+    pendingPayout: sql`MAX(${creators.pendingPayout} - ${payout.netAmount}, 0)`,
     updatedAt: new Date(),
   })
   .where(eq(creators.id, payout.creatorId));

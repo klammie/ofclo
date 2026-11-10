@@ -3,6 +3,7 @@
 
 import { useState, useEffect } from "react";
 import { AgencyPostCreationModal } from "../AgencyPostCreationModal";
+import Image from "next/image";
 
 const V      = "#7c3aed";
 const P      = "#ef3976";
@@ -113,6 +114,8 @@ export function PostsTab({ creatorId, creatorUserId, creatorName }: {
 }
 
 function PostCard({ post, onDelete }: { post: any; onDelete: (id: string) => void }) {
+  const [commentCount, setCommentCount] = useState(post.commentCount ?? 0);
+  const [showComments, setShowComments] = useState(false);
   const statusColors: Record<string, string> = {
     published: "#22c55e",
     scheduled: "#38bdf8",
@@ -124,17 +127,22 @@ function PostCard({ post, onDelete }: { post: any; onDelete: (id: string) => voi
     <div className="rounded-2xl overflow-hidden border"
       style={{ background: "#1a1635", borderColor: "rgba(124,58,237,0.12)" }}>
       <div className="relative" style={{ aspectRatio: "1/1", background: "#0d0d1a" }}>
-        {post.media_type === "image" ? (
-          <img src={post.thumbnail_url || post.media_url} alt={post.title || "Post"}
-            className="w-full h-full object-cover" />
+        {post.mediaType === "image" ? (
+          <Image
+            src={post.thumbnailUrl || post.mediaUrl}
+            alt={post.title || "Post"}
+            fill
+            sizes="(max-width: 640px) 50vw, 33vw"
+            className="object-cover"
+          />
         ) : (
-          <video src={post.media_url} className="w-full h-full object-cover" muted />
+          <video src={post.mediaUrl} className="w-full h-full object-cover" muted />
         )}
         <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase"
           style={{ background: `${color}25`, color, border: `1px solid ${color}50` }}>
           {post.status}
         </div>
-        {post.is_locked && (
+        {post.isLocked && (
           <div className="absolute top-2.5 left-2.5 size-6 rounded-full flex items-center justify-center"
             style={{ background: "rgba(0,0,0,0.6)" }}>
             <span className="text-[10px]">🔒</span>
@@ -147,8 +155,15 @@ function PostCard({ post, onDelete }: { post: any; onDelete: (id: string) => voi
           <p className="text-[12px] font-black truncate mb-1" style={{ color: "#f0eaff" }}>{post.title}</p>
         )}
         <div className="flex items-center gap-3 text-[10px] mb-2.5" style={{ color: "rgba(240,234,255,0.4)" }}>
-          <span>❤️ {post.like_count ?? 0}</span>
-          <span>💬 {post.comment_count ?? 0}</span>
+          <span>❤️ {post.likeCount ?? 0}</span>
+          <button
+            type="button"
+            onClick={() => setShowComments(true)}
+            className="hover:text-white transition-colors"
+            aria-label={`Manage ${commentCount} comments`}
+          >
+            💬 {commentCount}
+          </button>
         </div>
         <button onClick={() => onDelete(post.id)}
           className="w-full py-1.5 rounded-lg text-[11px] font-black transition-all"
@@ -156,6 +171,129 @@ function PostCard({ post, onDelete }: { post: any; onDelete: (id: string) => voi
           🗑️ Delete
         </button>
       </div>
+      {showComments && (
+        <CommentsModal
+          postId={post.id}
+          onClose={() => setShowComments(false)}
+          onCommentDeleted={() => setCommentCount((count: number) => Math.max(0, count - 1))}
+        />
+      )}
+    </div>
+  );
+}
+
+type AgencyComment = {
+  id: string;
+  content: string;
+  created_at: string;
+  user_name: string;
+  username: string;
+  avatar_url: string | null;
+};
+
+function CommentsModal({ postId, onClose, onCommentDeleted }: {
+  postId: string;
+  onClose: () => void;
+  onCommentDeleted: () => void;
+}) {
+  const [comments, setComments] = useState<AgencyComment[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadComments() {
+      try {
+        const response = await fetch(`/api/posts/${postId}/comments`);
+        if (!response.ok) throw new Error("Failed to load comments");
+        const data = await response.json();
+        setComments(data.comments ?? []);
+      } catch (loadError) {
+        console.error("Failed to load post comments:", loadError);
+        setError("Comments could not be loaded. Please try again.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadComments();
+  }, [postId]);
+
+  async function handleDelete(commentId: string) {
+    if (!confirm("Delete this comment? This cannot be undone.")) return;
+    setDeletingId(commentId);
+    setError("");
+
+    try {
+      const response = await fetch(`/api/agency/posts/${postId}/comments/${commentId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Failed to delete comment");
+      }
+      setComments((current) => current.filter((comment) => comment.id !== commentId));
+      onCommentDeleted();
+    } catch (deleteError) {
+      console.error("Failed to delete post comment:", deleteError);
+      setError(deleteError instanceof Error ? deleteError.message : "Failed to delete comment");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`comments-title-${postId}`}
+        className="w-full max-w-xl max-h-[80vh] overflow-hidden rounded-2xl border flex flex-col"
+        style={{ background: "#1a1635", borderColor: BORDER }}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="flex items-center justify-between gap-4 border-b p-4" style={{ borderColor: BORDER }}>
+          <h2 id={`comments-title-${postId}`} className="font-black" style={{ color: TEXT }}>Post comments</h2>
+          <button type="button" onClick={onClose} className="text-xl" style={{ color: MUTED }} aria-label="Close comments">
+            ×
+          </button>
+        </header>
+        {error && <p role="alert" className="px-4 pt-3 text-sm text-red-300">{error}</p>}
+        <div className="overflow-y-auto divide-y" style={{ borderColor: BORDER }}>
+          {isLoading ? (
+            <p className="p-6 text-center text-sm" style={{ color: MUTED }}>Loading comments...</p>
+          ) : comments.length === 0 ? (
+            <p className="p-6 text-center text-sm" style={{ color: MUTED }}>No comments on this post.</p>
+          ) : comments.map((comment) => (
+            <article key={comment.id} className="flex items-start gap-3 p-4" style={{ borderColor: BORDER }}>
+              <div className="size-9 shrink-0 overflow-hidden rounded-full bg-purple-900 flex items-center justify-center text-sm font-bold text-white">
+                {comment.avatar_url ? (
+                  <Image src={comment.avatar_url} alt="" width={36} height={36} className="size-full object-cover" />
+                ) : comment.user_name?.charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-sm font-bold" style={{ color: TEXT }}>{comment.user_name}</span>
+                  <span className="text-xs" style={{ color: MUTED }}>@{comment.username}</span>
+                  <time className="text-xs" style={{ color: MUTED }}>
+                    {new Date(comment.created_at).toLocaleDateString()}
+                  </time>
+                </div>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-300">{comment.content}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleDelete(comment.id)}
+                disabled={deletingId !== null}
+                className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50"
+                style={{ background: "rgba(239,57,118,0.1)", color: "#ef3976" }}
+              >
+                {deletingId === comment.id ? "Deleting..." : "Delete"}
+              </button>
+            </article>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

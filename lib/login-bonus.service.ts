@@ -6,11 +6,11 @@ import {
   loginBonusDayConfig,
   loginStreakMilestone,
   userInventory,
-  shopItems,
 } from "@/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { randomUUID } from "crypto";
 import { grantStatusXp } from "@/lib/status-xp.service";
+import { grantCoinsWithBooster } from "@/lib/shop-boosters.service";
+import { awardXp } from "@/lib/fan-pass.service";
 import type {
   LoginBonusData,
   ClaimResponse,
@@ -167,6 +167,7 @@ export async function getLoginBonusData(
         rewardAmount: todayConfig.rewardAmount,
         rewardLabel: todayConfig.rewardLabel,
         isSpecialDay: todayConfig.isSpecialDay,
+        isVipOnly: VIP_ONLY_REWARD_TYPES.includes(todayConfig.rewardType),
         state: canClaimToday ? "today" : "claimed",
       }
     : {
@@ -177,6 +178,7 @@ export async function getLoginBonusData(
         rewardAmount: 25,
         rewardLabel: "+25 XP",
         isSpecialDay: false,
+        isVipOnly: false,
         state: "today",
       };
 
@@ -254,7 +256,11 @@ export async function claimDailyReward(
   const baseAmount = dayConfig?.rewardAmount ?? 25;
   const rewardType = dayConfig?.rewardType ?? "xp";
   const multiplier = isVip ? VIP_MULTIPLIER : 1;
-  const finalAmount = baseAmount * multiplier;
+  const finalAmount = rewardType === "xp"
+    ? (await awardXp(userId, seasonId, baseAmount)).xpAwarded
+    : rewardType === "coins"
+      ? await grantCoinsWithBooster(userId, baseAmount * multiplier)
+      : baseAmount * multiplier;
   const bonusAmount = finalAmount - baseAmount;
 
   // Block free users from claiming VIP-only reward days (badges, exclusive
@@ -275,10 +281,6 @@ export async function claimDailyReward(
       lastClaimedAt: new Date(),
       currentDaySlot: newDaySlot,
       streakFreezes: usedFreeze ? streak.streakFreezes - 1 : streak.streakFreezes,
-      totalXpEarned:
-        rewardType === "xp"
-          ? streak.totalXpEarned + finalAmount
-          : streak.totalXpEarned,
       totalCoinsEarned:
         rewardType === "coins"
           ? streak.totalCoinsEarned + finalAmount
@@ -296,7 +298,13 @@ export async function claimDailyReward(
   // Explorer/Supporter/Fanatic/Presidential tier, not just rewardType "xp" days.
   // Use a flat baseline contribution so coin/badge/gift days still count.
   const statusXpContribution = rewardType === "xp" ? finalAmount : Math.round(baseAmount * 0.5);
-  await grantStatusXp(userId, statusXpContribution, "login_bonus", `${seasonId}:${slotToClaim}`, `Day ${slotToClaim} login bonus claimed`);
+  const statusXpGranted = await grantStatusXp(
+    userId,
+    statusXpContribution,
+    "login_bonus",
+    `${seasonId}:${slotToClaim}`,
+    `Day ${slotToClaim} login bonus claimed`,
+  );
 
   // Insert claim log
   await db.insert(loginClaimLog).values({
@@ -312,13 +320,11 @@ export async function claimDailyReward(
 
   // ── Add item to inventory for non-currency rewards ──────────────────────────
   // badge, mystery_box, gift, frame, title — all go to userInventory
-  const ITEM_REWARD_TYPES = ["badge", "mystery_box", "mystery_box_low", "mystery_box_high",
-                              "gift", "frame", "title", "emote", "item"];
-  if (ITEM_REWARD_TYPES.includes(rewardType)) {
+  if (rewardType === "badge" || rewardType === "streak_freeze" || rewardType === "mystery_box") {
     try {
       // Look up the shop item by type to get its id
       const shopItem = await db.query.shopItems.findFirst({
-        where: (t, { eq }) => eq(t.type, rewardType === "mystery_box" ? "mystery_box" : rewardType),
+        where: (t, { eq }) => eq(t.type, rewardType),
       });
 
       if (shopItem) {
@@ -332,14 +338,16 @@ export async function claimDailyReward(
 
         if (existing) {
           await db.update(userInventory)
-            .set({ quantity: sql`${userInventory.quantity} + 1`, updatedAt: new Date() })
+            .set({
+              quantity: sql`${userInventory.quantity} + ${rewardType === "streak_freeze" ? finalAmount : 1}`,
+              updatedAt: new Date(),
+            })
             .where(eq(userInventory.id, existing.id));
         } else {
           await db.insert(userInventory).values({
-            id:          randomUUID(),
             userId,
             itemId:      shopItem.id,
-            quantity:    finalAmount,
+            quantity:    rewardType === "streak_freeze" ? finalAmount : 1,
             isEquipped:  false,
             source:      "fan_pass",
             purchasedAt: new Date(),
@@ -391,6 +399,7 @@ export async function claimDailyReward(
 
   return {
     success: true,
+    statusXpAwarded: statusXpGranted ? statusXpContribution : 0,
     rewardType,
     rewardAmount: finalAmount,
     bonusAmount,

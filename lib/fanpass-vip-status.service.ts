@@ -7,22 +7,23 @@
 
 import { db } from "@/db";
 import { fanPassVipMembers } from "@/db/schema";
-import { eq, and, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 
 export async function getUserIsFanPassVip(userId: string, seasonId: number): Promise<boolean> {
   try {
-    const row = await db.query.fanPassVipMembers.findFirst({
+    const membership = await db.query.fanPassVipMembers.findFirst({
       where: and(
-        eq(fanPassVipMembers.userId,   userId),
-        eq(fanPassVipMembers.seasonId, seasonId),
-        // Valid if expiresAt is null (lasts until season ends) OR still in the future
+        eq(fanPassVipMembers.userId, userId),
         or(
-          isNull(fanPassVipMembers.expiresAt),
           gt(fanPassVipMembers.expiresAt, new Date()),
+          and(
+            eq(fanPassVipMembers.seasonId, seasonId),
+            isNull(fanPassVipMembers.expiresAt),
+          ),
         ),
       ),
     });
-    return !!row;
+    return !!membership;
   } catch (e: any) {
     console.warn("[getUserIsFanPassVip] error, defaulting to false:", e?.message ?? e);
     return false;

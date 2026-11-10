@@ -18,7 +18,6 @@ export async function GET(req: NextRequest, { params }: Params) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const agencyId = await getAgencyId(session.user.id);
   const { seasonId } = await params;
   const sid = parseInt(seasonId);
 
@@ -61,14 +60,14 @@ export async function POST(req: NextRequest, { params }: Params) {
       tasks.map((t, idx) => ({
         seasonId:    sid,
         icon:        t.icon        ?? "🎯",
-        label:       t.label,
-        description: t.description ?? null,
-        taskType:    t.taskType    ?? "custom",
+        title:       (t.title ?? t.label ?? "Task").trim(),
+        description: (t.description ?? "").trim(),
         xpReward:    t.xpReward    ?? 50,
         coinReward:  t.coinReward  ?? 10,
-        isVipOnly:   t.isVipOnly   ?? false,
+        tier:        (t.tier === "premium" || t.isVipOnly ? "premium" : "free") as "free" | "premium",
+        type:        (t.type === "streak" ? "streak" : "weekly") as "weekly" | "streak",
         sortOrder:   idx,
-        isActive:    true,
+        isActive:    t.isActive ?? true,
       }))
     ).returning();
 
@@ -77,6 +76,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     console.error("[POST /api/agency/fan-pass/seasons/tasks]", e?.message);
     return NextResponse.json({ error: e.message }, { status: 500 });
   }
+}
+
+export async function PUT(req: NextRequest, context: Params) {
+  return POST(req, context);
 }
 
 // ─── DELETE — remove a single task ───────────────────────────────────────────

@@ -98,13 +98,23 @@ export async function POST(req: NextRequest) {
     }).catch(() => {}); // non-fatal — don't fail the gift if notification insert fails
 
     // ── 6. Quest + XP ─────────────────────────────────────────────────────────
-    await recordQuestAction(senderId, "send_gift").catch(() => {});
-    await grantStatusXp(senderId, 10, "gift_sent", invRow.itemId, `Sent a gift: ${shopItem.name}`).catch(() => {});
+    const questReward = await recordQuestAction(senderId, "send_gift").catch(() => ({
+      completed: [],
+      statusXpAwarded: 0,
+    }));
+    const giftXpGranted = await grantStatusXp(
+      senderId,
+      10,
+      "gift_sent",
+      invRow.itemId,
+      `Sent a gift: ${shopItem.name}`,
+    );
 
     console.log(`[gifts/send] ${senderId} sent "${shopItem.name}" to ${recipientId} on post ${postId}`);
 
     return NextResponse.json({
       success:          true,
+      statusXpAwarded: questReward.statusXpAwarded + (giftXpGranted ? 10 : 0),
       remainingQuantity: Math.max(0, invRow.quantity - 1),
       gift: {
         itemId: invRow.itemId,

@@ -137,6 +137,8 @@ export function useWallet(): UseWalletReturn {
         const msgs: Record<string, string> = {
           INSUFFICIENT_FUNDS: "Not enough balance. Please deposit first.",
           INVALID_AMOUNT: "Invalid package selected.",
+          CRYPTO_BELOW_MINIMUM: "Crypto payments are available on coin purchases over $20.00.",
+          UNSUPPORTED_PAYMENT_METHOD: "This payment method is not available.",
         };
         throw new Error(msgs[data.error] ?? data.error);
       }

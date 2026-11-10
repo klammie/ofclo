@@ -2,21 +2,34 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
 import { db } from "@/db";
+import * as schema from "@/db/schema";
+import { authEmailHandlers } from "@/app/lib/auth-email";
 import { headers } from "next/headers";
 
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
-  database: drizzleAdapter(db, { provider: "pg" }),
+  database: drizzleAdapter(db, {
+    provider: "sqlite",
+    schema: {
+      user: schema.user,
+      session: schema.session,
+      account: schema.account,
+      verification: schema.verification,
+      twoFactor: schema.twoFactor,
+    },
+  }),
 
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
     minPasswordLength: 8,
     maxPasswordLength: 128,
+    sendResetPassword: authEmailHandlers.sendResetPassword,
   },
 
   emailVerification: {
     sendOnSignUp: true,
+    sendVerificationEmail: authEmailHandlers.sendVerificationEmail,
     autoSignInAfterVerification: true,
   },
 

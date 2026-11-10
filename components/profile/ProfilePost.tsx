@@ -2,7 +2,9 @@
 
 import { useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { PostGiftOverlay, GiftModal } from "@/components/feed/GiftComponents";
+import { GiftSentAnimation, PostGiftOverlay, GiftModal, type GiftAnimationInfo } from "@/components/feed/GiftComponents";
+import { emitStatusXpEarned } from "@/lib/status-xp.client";
+import { trackFullscreenPostView } from "@/lib/quest-progress.client";
 
 // ─── Theme — identical to PostCard ───────────────────────────────────────────
 const V      = "#7c3aed";
@@ -75,6 +77,7 @@ interface Comment {
   userId:     string;
   userName:   string;
   userAvatar: string | null;
+  equippedBadges?: { id: string; name: string; icon: string; rarity: string }[];
   text:       string;
   createdAt:  string;
 }
@@ -162,6 +165,11 @@ function CommentSection({ postId, currentUserId, initialCount, onCountChange }: 
           </div>
           <div className="flex-1 min-w-0">
             <span className="text-[12px] font-black mr-1.5" style={{ color: TEXT }}>{c.userName}</span>
+            {(c.equippedBadges ?? []).map((badge) => (
+              <span key={badge.id} role="img" aria-label={badge.name} title={badge.name} className="mr-1">
+                {badge.icon}
+              </span>
+            ))}
             <span className="text-[12px]" style={{ color: "rgba(240,234,255,0.7)" }}>{c.text}</span>
             <p className="text-[10px] mt-0.5" style={{ color: "rgba(240,234,255,0.3)" }}>
               {timeAgoStr(c.createdAt)}
@@ -218,7 +226,8 @@ export function ProfilePost({
   const [isBookmarked, setIsBookmarked] = useState(post.isBookmarked ?? false);
   const [showComments, setShowComments] = useState(false);
   const [showGiftModal, setShowGiftModal] = useState(false);
-  const [giftFloat,    setGiftFloat]    = useState<string | null>(null);
+  const [giftFloat,    setGiftFloat]    = useState<(GiftAnimationInfo & { id: number }) | null>(null);
+  const giftFloatSequence = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const lastTap = useRef(0);
 
@@ -233,11 +242,13 @@ export function ProfilePost({
     setIsLiked(next);
     setLikeCount((c) => c + (next ? 1 : -1));
     try {
-      await fetch(`/api/posts/${post.id}/like`, {
+      const response = await fetch(`/api/posts/${post.id}/like`, {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ liked: next }),
       });
+      const result = await response.json();
+      emitStatusXpEarned(result.statusXpAwarded);
     } catch {
       setIsLiked(!next);
       setLikeCount((c) => c + (next ? -1 : 1));
@@ -265,14 +276,16 @@ export function ProfilePost({
       if (!isLiked) handleLike();
     } else {
       setIsFullscreen(true);
+      if (canView) void trackFullscreenPostView(post.id, currentUserId);
     }
     lastTap.current = now;
-  }, [isLiked, handleLike]);
+  }, [canView, currentUserId, isLiked, handleLike, post.id]);
 
   // ── Gift float ────────────────────────────────────────────────────────────
-  const handleGiftSent = useCallback((icon: string) => {
-    setGiftFloat(icon);
-    setTimeout(() => setGiftFloat(null), 1800);
+  const handleGiftSent = useCallback((gift: GiftAnimationInfo) => {
+    const id = ++giftFloatSequence.current;
+    setGiftFloat({ ...gift, id });
+    setTimeout(() => setGiftFloat((current) => current?.id === id ? null : current), 2200);
   }, []);
 
   return (
@@ -395,15 +408,7 @@ export function ProfilePost({
 
           {/* Gift float */}
           {giftFloat && (
-            <div
-              className="absolute bottom-4 left-1/2 -translate-x-1/2 text-[40px] pointer-events-none"
-              style={{
-                animation: "floatUp 1.8s ease-out forwards",
-                zIndex: 20,
-              }}
-            >
-              {giftFloat}
-            </div>
+            <GiftSentAnimation key={giftFloat.id} gift={giftFloat} />
           )}
         </div>
 
@@ -578,7 +583,7 @@ export function ProfilePost({
 function GiftModalWrapper({ post, onClose, onGiftSent }: {
   post:       any;
   onClose:    () => void;
-  onGiftSent: (icon: string) => void;
+  onGiftSent: (gift: GiftAnimationInfo) => void;
 }) {
   return <GiftModal post={post} onClose={onClose} onGiftSent={onGiftSent} />;
 }

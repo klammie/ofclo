@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { posts, agencies, agencyCreators } from "@/db/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
 
 export async function GET(
   req: NextRequest,
@@ -44,16 +44,16 @@ export async function GET(
     }
 
     // Get posts
-    let query = db
+    const creatorPosts = await db
       .select()
       .from(posts)
-      .where(eq(posts.creatorId, creatorId));
-
-    if (filter !== "all") {
-      query = query.where(eq(posts.status, filter));
-    }
-
-    const creatorPosts = await query.orderBy(desc(posts.createdAt));
+      .where(
+        and(
+          eq(posts.creatorId, creatorId),
+          filter !== "all" ? eq(posts.status, filter) : undefined
+        )
+      )
+      .orderBy(desc(sql`coalesce(${posts.publishedAt}, ${posts.createdAt})`), desc(posts.createdAt));
 
     return NextResponse.json({ posts: creatorPosts });
   } catch (err) {

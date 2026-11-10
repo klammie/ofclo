@@ -44,7 +44,7 @@ export async function GET(
     }
 
     // Get subscribers
-    const subscribersData = await db.execute<{
+    const subscribersData = await db.all<{
       id: string;
       user_id: string;
       user_name: string;
@@ -52,8 +52,8 @@ export async function GET(
       tier: string;
       status: string;
       price_at_subscription: string;
-      created_at: Date;
-      current_period_end: Date;
+      created_at: number;
+      current_period_end: number;
     }>(sql`
       SELECT 
         s.id,
@@ -72,7 +72,13 @@ export async function GET(
       ORDER BY s.created_at DESC
     `);
 
-    return NextResponse.json({ subscribers: subscribersData.rows });
+    return NextResponse.json({
+      subscribers: subscribersData.map((row) => ({
+        ...row,
+        created_at: new Date(row.created_at),
+        current_period_end: new Date(row.current_period_end),
+      })),
+    });
   } catch (err) {
     console.error("[Get Subscribers] Error:", err);
     return NextResponse.json({ error: "Failed to fetch subscribers" }, { status: 500 });

@@ -2,6 +2,9 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
+import { toast } from "react-hot-toast";
+import { emitStatusXpEarned } from "@/lib/status-xp.client";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const P    = "#ef3976";
@@ -70,14 +73,14 @@ function Avatar({ url, name, id, size, rarity }: {
 }) {
   const r = RARITY[rarity];
   return (
-    <div className="rounded-full overflow-hidden flex-shrink-0"
+    <div className="rounded-full overflow-hidden shrink-0"
       style={{
         width: size, height: size,
         border: `2px solid ${r.color}`,
         boxShadow: `0 0 8px ${r.glow}`,
       }}>
       {url ? (
-        <img src={url} alt={name} className="size-full object-cover" />
+        <Image src={url} alt={name} width={size} height={size} className="size-full object-cover" />
       ) : (
         <div className="size-full flex items-center justify-center font-black text-white"
           style={{ background: placeholderGrad(id), fontSize: size * 0.36 }}>
@@ -104,7 +107,7 @@ function CreatorRow({ creator, onSubscribe, isSubscribed, isSubscribing }: {
       style={{ borderColor: "rgba(124,58,237,0.08)" }}>
 
       {/* Avatar with rarity ring */}
-      <button onClick={() => router.push(`/${creator.username}`)} className="flex-shrink-0">
+      <button onClick={() => router.push(`/${creator.username}`)} className="shrink-0">
         <Avatar
           url={creator.avatarUrl}
           name={creator.name}
@@ -126,7 +129,7 @@ function CreatorRow({ creator, onSubscribe, isSubscribed, isSubscribing }: {
             {creator.name}
           </button>
           {creator.isVerified && (
-            <svg className="size-3.5 flex-shrink-0" viewBox="0 0 20 20" fill={r.color}>
+            <svg className="size-3.5 shrink-0" viewBox="0 0 20 20" fill={r.color}>
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z"/>
             </svg>
           )}
@@ -151,7 +154,7 @@ function CreatorRow({ creator, onSubscribe, isSubscribed, isSubscribing }: {
         <p className="text-[10px] mt-0.5" style={{ color: "rgba(240,234,255,0.3)" }}>
           {creator.standardPrice === 0
             ? "Free page"
-            : `$${(creator.standardPrice / 100).toFixed(2)}/mo`}
+            : `${creator.standardPrice} coins/mo`}
         </p>
       </div>
 
@@ -159,7 +162,7 @@ function CreatorRow({ creator, onSubscribe, isSubscribed, isSubscribing }: {
       {isSubscribed ? (
         <button
           onClick={() => router.push(`/dashboard/user/message/${creator.userId}`)}
-          className="flex-shrink-0 rounded-xl px-2.5 py-1.5 text-[10px] font-black transition-all"
+          className="shrink-0 rounded-xl px-2.5 py-1.5 text-[10px] font-black transition-all"
           style={{
             background: "rgba(34,197,94,0.1)",
             border: "1px solid rgba(34,197,94,0.3)",
@@ -172,7 +175,7 @@ function CreatorRow({ creator, onSubscribe, isSubscribed, isSubscribing }: {
         <button
           onClick={onSubscribe}
           disabled={isSubscribing}
-          className="flex-shrink-0 rounded-xl px-2.5 py-1.5 text-[10px] font-black transition-all"
+          className="shrink-0 rounded-xl px-2.5 py-1.5 text-[10px] font-black transition-all"
           style={{
             background: `linear-gradient(135deg, ${r.color}22, ${r.color}10)`,
             border: `1px solid ${r.border}`,
@@ -210,7 +213,7 @@ function RarityLegend() {
 
 interface SuggestedCreatorsSidebarProps {
   initialCreators: SuggestedCreator[];
-  currentUserId: string;
+  currentUserId: string | null;
 }
 
 export function SuggestedCreatorsSidebar({
@@ -223,18 +226,24 @@ export function SuggestedCreatorsSidebar({
   const [subscribed, setSubscribed]   = useState<Set<string>>(new Set());
 
   const handleSubscribe = useCallback(async (creator: SuggestedCreator) => {
-    if (subscribing) return;
+    if (subscribing || !currentUserId) return;
     setSubscribing(creator.id);
     try {
-      await fetch("/api/subscriptions/subscribe", {
+      const response = await fetch("/api/subscriptions/subscribe", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ creatorId: creator.id, tier: "standard" }),
       });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Subscription failed");
+      emitStatusXpEarned(data.statusXpAwarded);
       setSubscribed((prev) => new Set([...prev, creator.id]));
-    } catch {}
+      toast.success("Successfully subscribed!");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Subscription failed");
+    }
     finally { setSubscribing(null); }
-  }, [subscribing]);
+  }, [subscribing, currentUserId]);
 
   const handleRefresh = useCallback(async () => {
     try {

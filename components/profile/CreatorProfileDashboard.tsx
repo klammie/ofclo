@@ -3,7 +3,11 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "react-hot-toast";
 import { ProfilePost } from "./ProfilePost";
+import Image from "next/image";
+import { emitStatusXpEarned } from "@/lib/status-xp.client";
+import { TipModal } from "@/components/tips/TipModal";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
@@ -166,7 +170,7 @@ function StatCard({ icon, value, label, accent }: {
   icon: string; value: string | number; label: string; accent?: string;
 }) {
   return (
-    <div className="flex-1 min-w-[90px] flex flex-col items-center justify-center gap-1 rounded-[16px] border py-3.5 px-2 text-center"
+    <div className="flex-1 min-w-22.5 flex flex-col items-center justify-center gap-1 rounded-3xl border py-3.5 px-2 text-center"
       style={{ background: accent ? `${accent}0d` : "rgba(255,255,255,0.025)", borderColor: accent ? `${accent}35` : BORDER }}>
       <span className="text-[16px]">{icon}</span>
       <span className="text-[19px] sm:text-[21px] font-black leading-none" style={{ color: accent ?? TEXT }}>
@@ -190,9 +194,9 @@ export function CreatorProfileDashboard({
 }) {
   const router = useRouter();
   const [activeTab,         setActiveTab]        = useState<"posts" | "media">("posts");
-  const [showTipModal,      setShowTipModal]      = useState(false);
   const [selectedMediaPost, setSelectedMediaPost] = useState<any>(null);
   const [isSubscribing,     setSubscribing]       = useState(false);
+  const [isTipModalOpen,    setTipModalOpen]       = useState(false);
 
   const rarity     = getRarity(profile.subscriberCount);
   const r          = RARITY[rarity];
@@ -204,15 +208,22 @@ export function CreatorProfileDashboard({
     if (!currentUserId) { router.push("/login"); return; }
     setSubscribing(true);
     try {
-      const res  = await fetch("/api/subscriptions/checkout", {
+      const res  = await fetch("/api/subscriptions/subscribe", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body:   JSON.stringify({ creatorId: profile.creatorId, tier }),
       });
       const data = await res.json();
-      if (!res.ok) { alert(data.error ?? "Failed to start checkout."); return; }
-      if (data.checkoutUrl) window.location.href = data.checkoutUrl;
-    } catch { alert("Failed to start checkout. Please try again."); }
+      if (!res.ok) { alert(data.error ?? "Failed to subscribe."); return; }
+      emitStatusXpEarned(data.statusXpAwarded);
+      router.refresh();
+    } catch { alert("Failed to subscribe. Please try again."); }
     finally   { setSubscribing(false); }
+  }
+
+  function handleTipSuccess(result: { statusXpAwarded?: number; tip?: { amountCoins: number } }) {
+    emitStatusXpEarned(result.statusXpAwarded ?? 0);
+    toast.success(`Sent ${result.tip?.amountCoins.toLocaleString() ?? "a"} coins to ${profile.name}.`);
+    router.refresh();
   }
 
   return (
@@ -221,7 +232,7 @@ export function CreatorProfileDashboard({
       {/* ── Cover ── */}
       <div className="relative h-44 sm:h-60 w-full overflow-hidden">
         {profile.coverUrl
-          ? <img src={profile.coverUrl} alt="Cover" className="w-full h-full object-cover" />
+          ? <Image src={profile.coverUrl} alt="Cover" fill className="object-cover" />
           : <div className="w-full h-full" style={{ background: `linear-gradient(145deg, ${r.color}18, ${V}18, #0d0d1a)` }} />
         }
         <div className="absolute inset-0" style={{ background: "linear-gradient(to bottom, transparent 30%, rgba(13,13,26,0.85) 80%, #0d0d1a 100%)" }} />
@@ -235,11 +246,11 @@ export function CreatorProfileDashboard({
         {/* Avatar + name + actions */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-5">
           <div className="flex items-end gap-4">
-            <div className="relative flex-shrink-0" style={{ width: 92, height: 92 }}>
+            <div className="relative shrink-0" style={{ width: 92, height: 92 }}>
               <div className="rounded-full overflow-hidden flex items-center justify-center font-black text-white size-full"
                 style={{ fontSize: 32, background: profile.avatarUrl ? "transparent" : placeholderGrad(profile.userId), border: `4px solid ${r.color}`, boxShadow: `0 0 18px ${r.glow}, 0 0 0 4px #0d0d1a` }}>
                 {profile.avatarUrl
-                  ? <img src={profile.avatarUrl} alt={profile.name} className="size-full object-cover" />
+                  ? <Image src={profile.avatarUrl} alt={profile.name} fill className="rounded-full object-cover" />
                   : profile.name.charAt(0).toUpperCase()
                 }
               </div>
@@ -251,7 +262,7 @@ export function CreatorProfileDashboard({
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-[20px] sm:text-[24px] font-black truncate" style={{ color: TEXT }}>{profile.name}</h1>
                 {profile.isVerified && (
-                  <svg className="size-5 flex-shrink-0" viewBox="0 0 20 20" fill={r.color}>
+                  <svg className="size-5 shrink-0" viewBox="0 0 20 20" fill={r.color}>
                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z"/>
                   </svg>
                 )}
@@ -271,6 +282,14 @@ export function CreatorProfileDashboard({
 
           {/* Action buttons */}
           <div className="flex items-center gap-2 flex-wrap">
+            {!isOwnProfile && profile.creatorId && (
+              <button
+                onClick={() => currentUserId ? setTipModalOpen(true) : router.push("/login")}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-black border transition-all hover:opacity-80"
+                style={{ background: "rgba(239,57,118,0.12)", borderColor: "rgba(239,57,118,0.35)", color: TEXT }}>
+                💝 Tip Creator
+              </button>
+            )}
             {isOwnProfile ? (
               <button onClick={() => router.push("/dashboard/creator/profile/edit")}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-black border transition-all hover:opacity-80"
@@ -284,11 +303,6 @@ export function CreatorProfileDashboard({
                   style={{ background: GRAD, boxShadow: "0 4px 14px rgba(124,58,237,0.35)" }}>
                   💬 Message
                 </button>
-                <button onClick={() => setShowTipModal(true)}
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-black text-white transition-all hover:opacity-90"
-                  style={{ background: "linear-gradient(135deg,#f59e0b,#ef3976)", boxShadow: "0 4px 14px rgba(251,191,36,0.3)" }}>
-                  💰 Tip
-                </button>
                 <div className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-[11px] font-black border"
                   style={{ background: "rgba(34,197,94,0.08)", borderColor: "rgba(34,197,94,0.3)", color: "#4ade80" }}>
                   ✓ {subscriptionTier === "vip" ? "VIP" : "Subscribed"}
@@ -298,7 +312,7 @@ export function CreatorProfileDashboard({
               <button onClick={() => handleSubscribe("standard")} disabled={isSubscribing}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-black text-white transition-all hover:opacity-90"
                 style={{ background: GRAD, boxShadow: "0 4px 14px rgba(124,58,237,0.35)", opacity: isSubscribing ? 0.7 : 1 }}>
-                {isSubscribing ? "Processing…" : `Subscribe · $${profile.standardPrice.toFixed(2)}/mo`}
+                {isSubscribing ? "Processing…" : `Subscribe · ${Math.round(profile.standardPrice)} coins/mo`}
               </button>
             ) : null}
           </div>
@@ -350,7 +364,7 @@ export function CreatorProfileDashboard({
         {activeTab === "posts" ? (
           <div className="flex flex-col gap-5">
             {posts.length === 0 ? (
-              <div className="flex flex-col items-center gap-4 py-20 text-center rounded-[20px] border" style={{ background: CARD, borderColor: BORDER }}>
+              <div className="flex flex-col items-center gap-4 py-20 text-center rounded-4xl border" style={{ background: CARD, borderColor: BORDER }}>
                 <span className="text-5xl">📭</span>
                 <p className="text-[16px] font-black" style={{ color: TEXT }}>No posts yet</p>
                 <p className="text-[13px]" style={{ color: MUTED }}>Check back later for new content!</p>
@@ -371,7 +385,7 @@ export function CreatorProfileDashboard({
         ) : (
           <div>
             {posts.length === 0 ? (
-              <div className="flex flex-col items-center gap-4 py-20 text-center rounded-[20px] border" style={{ background: CARD, borderColor: BORDER }}>
+              <div className="flex flex-col items-center gap-4 py-20 text-center rounded-4xl border" style={{ background: CARD, borderColor: BORDER }}>
                 <span className="text-5xl">🎬</span>
                 <p className="text-[16px] font-black" style={{ color: TEXT }}>No media yet</p>
                 <p className="text-[13px]" style={{ color: MUTED }}>Check back later for photos and videos!</p>
@@ -387,7 +401,7 @@ export function CreatorProfileDashboard({
                       style={{ background: "#0d0d1a" }}
                       onClick={() => { if (!isLocked) setSelectedMediaPost(post); }}>
                       {thumb ? (
-                        <img src={thumb} alt="" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        <Image src={thumb} alt="" fill className="object-cover transition-transform duration-500 group-hover:scale-105"
                           style={isLocked ? { filter: "blur(18px) saturate(0.7) brightness(0.6)", transform: "scale(1.15)" } : undefined} />
                       ) : (
                         <div className="w-full h-full" style={{ background: placeholderGrad(post.id), filter: isLocked ? "blur(12px) brightness(0.6)" : undefined }} />
@@ -436,40 +450,25 @@ export function CreatorProfileDashboard({
               style={{ background: "rgba(0,0,0,0.6)", color: TEXT }}>✕</button>
             {selectedMediaPost.mediaType === "video"
               ? <video src={selectedMediaPost.mediaUrl} controls autoPlay className="w-full max-h-[85vh] object-contain" controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} />
-              : <img src={selectedMediaPost.mediaUrl} alt="" className="w-full max-h-[85vh] object-contain" />
+              : <Image src={selectedMediaPost.mediaUrl} alt="" width={1920} height={1080} className="w-full max-h-[85vh] object-contain" />
             }
           </div>
         </div>
       )}
 
-      {/* ── Tip modal ── */}
-      {showTipModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: "rgba(0,0,0,0.85)", backdropFilter: "blur(10px)" }}
-          onClick={(e) => { if (e.target === e.currentTarget) setShowTipModal(false); }}>
-          <div className="w-full max-w-sm rounded-[24px] border p-6 flex flex-col gap-4"
-            style={{ background: CARD, borderColor: BORDER, boxShadow: "0 24px 80px rgba(0,0,0,0.6)" }}>
-            <div className="flex items-center justify-between">
-              <h2 className="text-[16px] font-black" style={{ color: TEXT }}>💰 Send a Tip</h2>
-              <button onClick={() => setShowTipModal(false)} style={{ color: MUTED }}>✕</button>
-            </div>
-            <p className="text-[13px]" style={{ color: MUTED }}>Tip {profile.name} to show your support</p>
-            <div className="flex gap-2 flex-wrap">
-              {[1, 3, 5, 10, 20, 50].map((amt) => (
-                <button key={amt}
-                  className="px-4 py-2 rounded-xl text-[13px] font-black border transition-all hover:opacity-80"
-                  style={{ background: "rgba(124,58,237,0.1)", borderColor: BORDER, color: TEXT }}
-                  onClick={() => { alert(`Tip $${amt} sent!`); setShowTipModal(false); }}>
-                  ${amt}
-                </button>
-              ))}
-            </div>
-            <button onClick={() => setShowTipModal(false)} className="w-full py-2.5 text-[12px] font-bold" style={{ color: MUTED }}>
-              Cancel
-            </button>
-          </div>
-        </div>
+      {isTipModalOpen && profile.creatorId && (
+        <TipModal
+          creator={{
+            id: profile.creatorId,
+            name: profile.name,
+            username: profile.username,
+            avatarUrl: profile.avatarUrl ?? null,
+          }}
+          onClose={() => setTipModalOpen(false)}
+          onSuccess={handleTipSuccess}
+        />
       )}
+
     </div>
   );
 }

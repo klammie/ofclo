@@ -73,8 +73,9 @@ export async function GET(req: NextRequest) {
         )
       );
 
-    // priceAtSubscription is already stored as a dollar decimal — no /100 needed
-    const price = row.priceAtSubscription != null ? Number(row.priceAtSubscription) : 0;
+    const price = row.priceAtSubscription != null
+      ? Math.round(Number(row.priceAtSubscription) * 100)
+      : 0;
 
     return NextResponse.json({
       subscriptionId:     row.subId,

@@ -2,13 +2,13 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
 const P      = "#ef3976";
 const GRAD   = `linear-gradient(135deg, ${V}, ${P})`;
 const CARD   = "#1a1635";
-const SURF   = "#13112b";
 const BORDER = "rgba(124,58,237,0.18)";
 const TEXT   = "#f0eaff";
 const MUTED  = "rgba(240,234,255,0.45)";
@@ -72,7 +72,7 @@ function DropZone({ onFiles }: { onFiles: (files: File[]) => void }) {
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
-      className="flex flex-col items-center justify-center gap-4 rounded-[20px] border-2 border-dashed cursor-pointer transition-all py-14 px-6"
+      className="flex flex-col items-center justify-center gap-4 rounded-4xl border-2 border-dashed cursor-pointer transition-all py-14 px-6"
       style={{
         borderColor: dragging ? V : BORDER,
         background:  dragging ? "rgba(124,58,237,0.07)" : "rgba(255,255,255,0.02)",
@@ -125,7 +125,7 @@ function FileTile({
   onRemove: () => void; onMoveLeft: () => void; onMoveRight: () => void;
 }) {
   return (
-    <div className="relative rounded-[14px] overflow-hidden flex-shrink-0 group"
+    <div className="relative rounded-[14px] overflow-hidden shrink-0 group"
       style={{
         width: 160, height: 160,
         border: `2px solid ${mf.uploadState === "error" ? P : mf.uploadState === "done" ? "#4ade8040" : BORDER}`,
@@ -133,7 +133,7 @@ function FileTile({
 
       {/* Preview */}
       {mf.mediaType === "image" ? (
-        <img src={mf.previewUrl} alt="" className="w-full h-full object-cover" />
+        <Image src={mf.previewUrl} alt="" className="w-full h-full object-cover" />
       ) : (
         <video src={mf.previewUrl} className="w-full h-full object-cover" muted playsInline />
       )}
@@ -480,7 +480,7 @@ export default function CreatorUploadPage() {
 
       {/* File grid */}
       {files.length > 0 && (
-        <div className="rounded-[20px] border p-4 flex flex-col gap-4"
+        <div className="rounded-4xl border p-4 flex flex-col gap-4"
           style={{ background: CARD, borderColor: BORDER }}>
 
           <div className="flex items-center justify-between">
@@ -520,9 +520,9 @@ export default function CreatorUploadPage() {
               <div key={mf.id} className="flex items-center gap-3 px-3 py-2 rounded-xl"
                 style={{ background: "rgba(255,255,255,0.03)" }}>
                 <span className="text-[10px] font-black w-4 text-center" style={{ color: MUTED }}>{i + 1}</span>
-                <div className="size-8 rounded-lg overflow-hidden flex-shrink-0">
+                <div className="size-8 rounded-lg overflow-hidden shrink-0">
                   {mf.mediaType === "image"
-                    ? <img src={mf.previewUrl} className="size-full object-cover" alt="" />
+                    ? <Image src={mf.previewUrl} className="size-full object-cover" alt="" />
                     : <div className="size-full flex items-center justify-center" style={{ background: "rgba(124,58,237,0.2)" }}>
                         <svg width="12" height="12" viewBox="0 0 24 24" fill={V}><path d="M8 5v14l11-7z"/></svg>
                       </div>
@@ -547,7 +547,7 @@ export default function CreatorUploadPage() {
       )}
 
       {/* Post details */}
-      <div className="rounded-[20px] border p-5 flex flex-col gap-4"
+      <div className="rounded-4xl border p-5 flex flex-col gap-4"
         style={{ background: CARD, borderColor: BORDER }}>
 
         <p className="text-[11px] font-black uppercase tracking-widest" style={{ color: MUTED }}>Post Details</p>

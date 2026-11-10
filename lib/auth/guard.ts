@@ -9,6 +9,8 @@ import { db } from "@/db";
 import { user } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
+type Role = "admin" | "agency" | "creator" | "user";
+
 // ── getSession ────────────────────────────────────────────────────────────────
 // Use in Server Components and Route Handlers.
 // Returns null if unauthenticated — does NOT redirect.
@@ -82,11 +84,14 @@ export async function requireRole(...allowedRoles: Role[]) {
         id: impersonatedUser.id,
         name: impersonatedUser.name,
         email: impersonatedUser.email,
-        role: impersonatedUser.role,
+        role: impersonatedUser.role ?? "user",
         emailVerified: impersonatedUser.emailVerified,
         image: impersonatedUser.image,
         createdAt: impersonatedUser.createdAt,
         updatedAt: impersonatedUser.updatedAt,
+        banned: impersonatedUser.banned ?? false,
+        banReason: impersonatedUser.banReason,
+        banExpires: impersonatedUser.banExpires,
       };
       isImpersonating = true;
       console.log("[Auth Guard] Using impersonated user:", {
@@ -168,8 +173,6 @@ export async function getSessionForApiRoute(req: Request) {
 // ── assertRole (API route version) ───────────────────────────────────────────
 // Same as requireRole but returns { session, error } instead of redirecting.
 // Designed for Route Handlers.
-
-type Role = "admin" | "agency" | "creator" | "user";
 
 export async function assertRole(req: Request, ...allowedRoles: Role[]) {
   const session = await auth.api.getSession({

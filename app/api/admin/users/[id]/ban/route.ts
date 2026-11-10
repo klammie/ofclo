@@ -7,11 +7,12 @@ import { auth }          from "@/lib/auth";
 
 export async function POST(
   req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { session, error } = await assertRole(req, "admin");
+  const { error } = await assertRole(req, "admin");
   if (error) return error;
 
+  const { id } = await params;
   const { reason, expiresIn } = await req.json() as {
     reason?:    string;
     expiresIn?: number;   // seconds until ban expires; omit for permanent
@@ -23,7 +24,7 @@ export async function POST(
   // - Revoking all active sessions for the user immediately
   await auth.api.banUser({
     body: {
-      userId:    params.id,
+      userId:    id,
       banReason: reason,
       banExpiresIn: expiresIn,
     },

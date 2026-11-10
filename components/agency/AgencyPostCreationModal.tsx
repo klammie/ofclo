@@ -146,10 +146,10 @@ export function AgencyPostCreationModal({
         }}>
 
         {/* Gradient bar */}
-        <div className="h-1 flex-shrink-0" style={{ background: GRAD }} />
+        <div className="h-1 shrink-0" style={{ background: GRAD }} />
 
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b flex-shrink-0"
+        <div className="flex items-center justify-between px-5 py-4 border-b shrink-0"
           style={{ borderColor: BORDER, background: SURF }}>
           <div>
             <h2 className="text-[15px] font-black" style={{ color: TEXT }}>Create Post</h2>
@@ -214,7 +214,7 @@ export function AgencyPostCreationModal({
           <div className="flex items-start gap-3 p-3.5 rounded-xl border"
             style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
             <button type="button" onClick={() => setIsLocked(!isLocked)}
-              className="relative inline-flex items-center h-6 w-11 rounded-full mt-0.5 flex-shrink-0 transition-all"
+              className="relative inline-flex items-center h-6 w-11 rounded-full mt-0.5 shrink-0 transition-all"
               style={{ background: isLocked ? GRAD : "rgba(124,58,237,0.15)" }}>
               <span className="inline-block size-4 rounded-full bg-white shadow-sm transition-transform"
                 style={{ transform: isLocked ? "translateX(22px)" : "translateX(2px)" }} />
@@ -260,7 +260,7 @@ export function AgencyPostCreationModal({
                       <p className="text-[12px] font-black" style={{ color: TEXT }}>{l.title}</p>
                       <p className="text-[10px] mt-0.5" style={{ color: MUTED }}>{l.sub}</p>
                     </div>
-                    {active && <span className="text-[14px] flex-shrink-0 mt-0.5" style={{ color: V }}>✓</span>}
+                    {active && <span className="text-[14px] shrink-0 mt-0.5" style={{ color: V }}>✓</span>}
                   </button>
                 );
               })}
@@ -296,7 +296,7 @@ export function AgencyPostCreationModal({
         </form>
 
         {/* Footer actions */}
-        <div className="flex items-center gap-3 px-5 py-4 border-t flex-shrink-0"
+        <div className="flex items-center gap-3 px-5 py-4 border-t shrink-0"
           style={{ borderColor: BORDER }}>
           <button type="button" onClick={onClose}
             className="flex-1 py-2.5 rounded-xl text-[12px] font-black border transition-all"

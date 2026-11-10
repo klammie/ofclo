@@ -4,12 +4,20 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function SettingsTab({ creator, agencyId }) {
+interface Creator {
+  id: string;
+  standardPrice: number | null;
+  vipPrice: number | null;
+  isVerified: boolean;
+  [key: string]: any;
+}
+
+export function SettingsTab({ creator, agencyId }: { creator: Creator; agencyId: string }) {
   const router = useRouter();
   const [isUpdating, setIsUpdating] = useState(false);
   const [formData, setFormData] = useState({
-    standardPrice: creator.standardPrice || "",
-    vipPrice: creator.vipPrice || "",
+    standardPrice: creator.standardPrice != null ? String(creator.standardPrice) : "",
+    vipPrice: creator.vipPrice != null ? String(Math.round(Number(creator.vipPrice) * 100)) : "",
     isVerified: creator.isVerified || false,
   });
 
@@ -86,21 +94,21 @@ export function SettingsTab({ creator, agencyId }) {
     <div className="space-y-6">
       {/* Pricing Settings */}
       <div className="bg-gray-900/50 backdrop-blur-sm rounded-2xl border border-white/10 p-6">
-        <h3 className="text-white font-bold text-xl mb-4">💰 Subscription Pricing</h3>
+        <h3 className="text-white font-bold text-xl mb-4">🪙 Subscription Pricing</h3>
         <form onSubmit={handleUpdatePricing} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-gray-400 text-sm font-semibold mb-2">
-                Standard Price (USD/month)
+                Standard Price (coins/month)
               </label>
               <div className="relative">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white font-bold">
-                  $
+                  🪙
                 </span>
                 <input
                   type="number"
-                  step="0.01"
-                  min="1"
+                  step="1"
+                  min="0"
                   value={formData.standardPrice}
                   onChange={(e) => setFormData({ ...formData, standardPrice: e.target.value })}
                   className="w-full bg-gray-800 border border-white/10 rounded-lg pl-8 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-pink-500/50"
@@ -109,16 +117,16 @@ export function SettingsTab({ creator, agencyId }) {
             </div>
             <div>
               <label className="block text-gray-400 text-sm font-semibold mb-2">
-                VIP Price (USD/month)
+                VIP Price (coins/month)
               </label>
               <div className="relative">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white font-bold">
-                  $
+                  🪙
                 </span>
                 <input
                   type="number"
-                  step="0.01"
-                  min="1"
+                  step="1"
+                  min="0"
                   value={formData.vipPrice}
                   onChange={(e) => setFormData({ ...formData, vipPrice: e.target.value })}
                   className="w-full bg-gray-800 border border-white/10 rounded-lg pl-8 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-pink-500/50"
@@ -151,7 +159,7 @@ export function SettingsTab({ creator, agencyId }) {
               onChange={handleToggleVerification}
               className="sr-only peer"
             />
-            <div className="w-14 h-7 bg-gray-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:start-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-pink-500"></div>
+            <div className="w-14 h-7 bg-gray-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:inset-s-1 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-pink-500"></div>
           </label>
         </div>
       </div>

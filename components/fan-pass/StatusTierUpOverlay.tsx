@@ -36,9 +36,11 @@ export function StatusTierUpOverlay({ statusXp }: StatusTierUpOverlayProps) {
         const curIdx   = STATUS_TIERS.findIndex((t) => t.id === currentTier.id);
         // Only celebrate UPGRADES, never downgrades (shouldn't happen, but just in case)
         if (curIdx > lastIdx) {
-          setFromTier(lastTier ?? STATUS_TIERS[0]);
-          setToTier(currentTier);
-          setShow(true);
+          setTimeout(() => {
+            setFromTier(lastTier ?? STATUS_TIERS[0]);
+            setToTier(currentTier);
+            setShow(true);
+          }, 0);
         }
         localStorage.setItem(storageKey, currentTier.id);
       }
@@ -50,9 +52,11 @@ export function StatusTierUpOverlay({ statusXp }: StatusTierUpOverlayProps) {
       const lastIdx  = lastTier ? STATUS_TIERS.findIndex((t) => t.id === lastTier.id) : -1;
       const curIdx   = STATUS_TIERS.findIndex((t) => t.id === currentTier.id);
       if (curIdx > lastIdx) {
-        setFromTier(lastTier ?? STATUS_TIERS[0]);
-        setToTier(currentTier);
-        setShow(true);
+        setTimeout(() => {
+          setFromTier(lastTier ?? STATUS_TIERS[0]);
+          setToTier(currentTier);
+          setShow(true);
+        }, 0);
       }
       localStorage.setItem(storageKey, currentTier.id);
     }
@@ -63,7 +67,7 @@ export function StatusTierUpOverlay({ statusXp }: StatusTierUpOverlayProps) {
   const isPresidential = toTier.id === "presidential";
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center p-4"
+    <div className="fixed inset-0 z-75 flex items-center justify-center p-4"
       style={{ background: "rgba(13,13,26,0.94)", backdropFilter: "blur(10px)" }}
       onClick={() => setShow(false)}>
 
@@ -165,9 +169,9 @@ function PresidentialParticles({ color }: { color: string }) {
   const particles = Array.from({ length: 32 }, (_, i) => ({
     id:    i,
     angle: (360 / 32) * i,
-    dist:  100 + Math.random() * 120,
-    size:  3 + Math.random() * 5,
-    delay: Math.random() * 0.3,
+    dist:  100 + (i * 43) % 120,
+    size:  3 + (i * 3) % 5,
+    delay: ((i * 7) % 30) / 100,
   }));
 
   return (

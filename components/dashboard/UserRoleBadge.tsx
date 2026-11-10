@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 
@@ -12,10 +11,7 @@ interface PermissionGateProps {
   loading?: React.ReactNode;
 }
 
-// Type guard for Data result
-function isDataResult(
-  result: unknown
-): result is { success: boolean } {
+function isDataResult(result: unknown): result is { success: boolean } {
   return typeof result === "object" && result !== null && "success" in result;
 }
 
@@ -30,16 +26,13 @@ export function PermissionGate({
 
   useEffect(() => {
     let mounted = true;
-
     async function checkPermission() {
       if (!session?.user) {
         if (mounted) setHasPermission(false);
         return;
       }
-
       try {
         const result = await authClient.admin.hasPermission({ permission });
-
         if (isDataResult(result)) {
           if (mounted) setHasPermission(result.success);
         } else {
@@ -49,9 +42,7 @@ export function PermissionGate({
         if (mounted) setHasPermission(false);
       }
     }
-
     checkPermission();
-
     return () => {
       mounted = false;
     };
@@ -59,6 +50,5 @@ export function PermissionGate({
 
   if (!session?.user) return <>{fallback}</>;
   if (hasPermission === null) return <>{loading}</>;
-
   return hasPermission ? <>{children}</> : <>{fallback}</>;
 }

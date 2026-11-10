@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
+import { toast } from "react-hot-toast";
 import { useLoginBonus, formatCountdown } from "@/lib/hooks/use-login-bonus";
 import type { DayReward, StreakMilestone, ClaimResponse } from "@/lib/types";
 
@@ -9,7 +11,6 @@ const V      = "#7c3aed";
 const P      = "#ef3976";
 const GRAD   = `linear-gradient(135deg, ${V}, ${P})`;
 const CARD   = "#1a1635";
-const SURF   = "#13112b";
 const BORDER = "rgba(124,58,237,0.15)";
 const TEXT   = "#f0eaff";
 const MUTED  = "rgba(240,234,255,0.45)";
@@ -86,7 +87,7 @@ function DayCard({ day, isToday, justClaimed, isUserVip }: {
       </p>
 
       {/* Reward icon */}
-      <div className="size-10 rounded-[12px] flex items-center justify-center text-[22px] border transition-all duration-300 relative"
+      <div className="size-10 rounded-2xl flex items-center justify-center text-[22px] border transition-all duration-300 relative"
         style={{
           background:  showDone ? "rgba(34,197,94,0.12)" : isToday && !isVipLocked ? cfg.bg : "rgba(255,255,255,0.04)",
           borderColor: showDone ? "rgba(34,197,94,0.35)" : isToday && !isVipLocked ? cfg.border : "rgba(255,255,255,0.08)",
@@ -95,7 +96,7 @@ function DayCard({ day, isToday, justClaimed, isUserVip }: {
         {showDone ? "✅" : locked ? "🔒" : day.icon}
         {/* Lock overlay on VIP-only icon */}
         {isVipLocked && (
-          <div className="absolute inset-0 rounded-[12px] flex items-center justify-center"
+          <div className="absolute inset-0 rounded-2xl flex items-center justify-center"
             style={{ background: "rgba(13,13,26,0.55)" }}>
             <span className="text-[14px]">🔒</span>
           </div>
@@ -136,7 +137,7 @@ function DayCard({ day, isToday, justClaimed, isUserVip }: {
 // ─── Claim animation overlay ──────────────────────────────────────────────────
 function ClaimAnim({ reward, onDone }: { reward: DayReward; onDone: () => void }) {
   const cfg = rewardCfg(reward.rewardType);
-  useEffect(() => { const t = setTimeout(onDone, 2200); return () => clearTimeout(t); }, [onDone]);
+  useEffect(() => { const t = setTimeout(onDone, 2000); return () => clearTimeout(t); }, [onDone]);
 
   const isItem = ["badge", "mystery_box", "gift", "frame"].includes(reward.rewardType);
 
@@ -181,7 +182,7 @@ function MilestoneRow({ milestone }: { milestone: StreakMilestone }) {
         background:  achieved ? "rgba(251,191,36,0.07)" : "rgba(255,255,255,0.02)",
         borderColor: achieved ? "rgba(251,191,36,0.3)"  : BORDER,
       }}>
-      <span className="text-[24px] flex-shrink-0">{milestone.icon}</span>
+      <span className="text-[24px] shrink-0">{milestone.icon}</span>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <p className="text-[12px] font-black" style={{ color: achieved ? "#fbbf24" : TEXT }}>
@@ -194,7 +195,7 @@ function MilestoneRow({ milestone }: { milestone: StreakMilestone }) {
         </div>
         <p className="text-[10px] mt-0.5" style={{ color: MUTED }}>{milestone.rewardLabel}</p>
       </div>
-      <div className="text-right flex-shrink-0">
+      <div className="text-right shrink-0">
         {achieved ? (
           <span className="text-[11px] font-black" style={{ color: "#fbbf24" }}>🎉 Unlocked</span>
         ) : (
@@ -208,15 +209,42 @@ function MilestoneRow({ milestone }: { milestone: StreakMilestone }) {
 }
 
 // ─── MAIN ─────────────────────────────────────────────────────────────────────
-interface LoginBonusPanelProps { seasonId: number; isVip?: boolean; }
+interface LoginBonusPanelProps {
+  seasonId: number;
+  isVip?: boolean;
+  onRefresh?: () => void;
+}
 
-export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProps) {
-  const { data, isLoading, isClaiming, error, claim, msUntilNextClaim } = useLoginBonus(seasonId);
+export function LoginBonusPanel({ seasonId, isVip = false, onRefresh }: LoginBonusPanelProps) {
+  const { data, isLoading, isClaiming, error, claim, claimResult, msUntilNextClaim } = useLoginBonus(seasonId);
   const [justClaimed,    setJustClaimed]    = useState(false);
   const [showClaimAnim,  setShowClaimAnim]  = useState(false);
   const [claimedReward,  setClaimedReward]  = useState<DayReward | null>(null);
-  const [claimResult,    setClaimResult]    = useState<ClaimResponse | null>(null);
   const [vipRequiredMsg, setVipRequiredMsg] = useState<string | null>(null);
+  const [isPurchasingVip, setIsPurchasingVip] = useState(false);
+
+  async function handlePurchaseVip() {
+    setIsPurchasingVip(true);
+    try {
+      const res = await fetch("/api/fan-pass/vip/purchase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seasonId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to purchase VIP Pass");
+        return;
+      }
+      toast.success("VIP Pass purchased successfully!");
+      // Refresh the parent component to show VIP status
+      if (onRefresh) onRefresh();
+    } catch (err) {
+      toast.error("An error occurred while purchasing VIP Pass");
+    } finally {
+      setIsPurchasingVip(false);
+    }
+  }
 
   const handleClaim = useCallback(async () => {
     if (!data?.canClaimToday || isClaiming) return;
@@ -229,14 +257,13 @@ export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProp
       return;
     }
 
-    const result = await claim();
-    if (result?.success) {
+    await claim();
+    if (!error) {
       setJustClaimed(true);
       setClaimedReward(todayReward);
-      setClaimResult(result);
       setShowClaimAnim(true);
     }
-  }, [data, isClaiming, claim, isVip]);
+  }, [data, isClaiming, claim, isVip, error]);
 
   if (isLoading) {
     return (
@@ -253,7 +280,7 @@ export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProp
 
   if (!data) {
     return (
-      <div className="flex flex-col items-center gap-3 py-12 text-center rounded-[20px] border"
+      <div className="flex flex-col items-center gap-3 py-12 text-center rounded-4xl border"
         style={{ background: CARD, borderColor: BORDER }}>
         <span className="text-4xl">📅</span>
         <p className="text-[14px] font-black" style={{ color: TEXT }}>No login bonus data</p>
@@ -286,7 +313,7 @@ export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProp
           </div>
 
           {/* Streak badge */}
-          <div className="flex items-center gap-2 rounded-2xl border px-4 py-2.5 flex-shrink-0"
+          <div className="flex items-center gap-2 rounded-2xl border px-4 py-2.5 shrink-0"
             style={{ background: "rgba(239,57,118,0.08)", borderColor: "rgba(239,57,118,0.25)" }}>
             <span className="text-[20px]">🔥</span>
             <div>
@@ -299,7 +326,7 @@ export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProp
         {/* ── 7-day reward track ── */}
         <div>
           <p className="text-[10px] font-black uppercase tracking-widest mb-3" style={{ color: MUTED }}>
-            This Week's Rewards
+            This Week&apos;s Rewards
           </p>
           <div className="grid grid-cols-7 gap-2">
             {weekRewards.map((day) => (
@@ -345,13 +372,13 @@ export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProp
               <>👑 VIP Required — {data.todayReward.rewardLabel}</>
             ) : (
               <><span className="text-[20px]">{data.todayReward?.icon}</span>
-                Claim Today's Reward — {data.todayReward?.rewardLabel}</>
+                Claim Today&apos;s Reward — {data.todayReward?.rewardLabel}</>
             )}
           </button>
         ) : justClaimed ? (
           <div className="w-full py-3.5 rounded-2xl text-[14px] font-black flex items-center justify-center gap-2 border"
             style={{ background: "rgba(34,197,94,0.08)", borderColor: "rgba(34,197,94,0.3)", color: "#4ade80" }}>
-            ✓ Today's reward claimed!
+            ✓ Today&apos;s reward claimed!
             {msUntilNextClaim > 0 && (
               <span className="font-bold" style={{ color: "rgba(34,197,94,0.7)" }}>
                 · Next in {formatCountdown(msUntilNextClaim)}
@@ -391,7 +418,15 @@ export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProp
           <span className="text-[18px]">🎒</span>
           <p className="text-[11px]" style={{ color: MUTED }}>
             Badges, mystery boxes and gifts are automatically added to your
-            <span className="font-black ml-1" style={{ color: TEXT }}>Inventory</span> when claimed.
+            {" "}
+            <Link
+              href="/dashboard/user/shop?tab=inventory"
+              className="font-black underline underline-offset-2"
+              style={{ color: TEXT }}
+            >
+              Inventory
+            </Link>{" "}
+            when claimed.
           </p>
         </div>
 
@@ -409,7 +444,7 @@ export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProp
 
         {/* VIP upsell */}
         {!isVip && (
-          <div className="relative rounded-[20px] overflow-hidden border p-5"
+          <div className="relative rounded-4xl overflow-hidden border p-5"
             style={{ background: GRAD, borderColor: "rgba(124,58,237,0.3)" }}>
             <div className="absolute -right-4 -bottom-4 text-[80px] opacity-10 pointer-events-none select-none">💎</div>
             <div className="relative z-10">
@@ -418,9 +453,13 @@ export function LoginBonusPanel({ seasonId, isVip = false }: LoginBonusPanelProp
               <p className="text-[12px] text-white/80 mb-3">
                 VIP members earn double XP and coins from daily login rewards.
               </p>
-              <button className="bg-white rounded-full px-5 py-2 text-[12px] font-black hover:opacity-90 transition-all"
-                style={{ color: V }}>
-                Upgrade to VIP
+              <button
+                onClick={handlePurchaseVip}
+                disabled={isPurchasingVip}
+                className="bg-white rounded-full px-5 py-2 text-[12px] font-black hover:opacity-90 transition-all"
+                style={{ color: V, opacity: isPurchasingVip ? 0.7 : 1, cursor: isPurchasingVip ? "not-allowed" : "pointer" }}
+              >
+                {isPurchasingVip ? "Purchasing..." : "Upgrade to VIP"}
               </button>
             </div>
           </div>

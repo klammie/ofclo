@@ -4,7 +4,21 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function ApplicationCard({ application }) {
+interface Application {
+  id: string;
+  display_name: string;
+  user_name: string;
+  user_email: string;
+  created_at: string | Date;
+  content_type: string;
+  expected_revenue?: string | null;
+  bio: string;
+  why: string;
+  social_links?: string;
+  status: "pending" | "approved" | "rejected" | string;
+}
+
+export function ApplicationCard({ application }: { application: Application }) {
   const router = useRouter();
   const [isExpanded, setIsExpanded] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -60,7 +74,7 @@ export function ApplicationCard({ application }) {
     }
   }
 
-  const statusColors = {
+  const statusColors: Record<string, string> = {
     pending: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
     approved: "bg-green-500/20 text-green-400 border-green-500/30",
     rejected: "bg-red-500/20 text-red-400 border-red-500/30",
@@ -166,7 +180,7 @@ export function ApplicationCard({ application }) {
   );
 }
 
-function RejectModal({ onReject, onCancel, isProcessing }) {
+function RejectModal({ onReject, onCancel, isProcessing }: { onReject: (reason: string) => void; onCancel: () => void; isProcessing: boolean }) {
   const [reason, setReason] = useState("");
 
   return (

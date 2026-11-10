@@ -1,7 +1,5 @@
 "use client";
-
 // components/feed/FeedGrid.tsx
-
 import { useState, useRef, useCallback } from "react";
 import { PostCard } from "./PostCard";
 import Link from "next/link";
@@ -12,6 +10,34 @@ const P    = "#ef3976";
 const GRAD = `linear-gradient(135deg, ${V}, ${P})`;
 const TEXT = "#f0eaff";
 const MUTED = "rgba(240,234,255,0.45)";
+
+interface Post {
+  id: string;
+  content?: string;
+  mediaUrl?: string;
+  mediaType?: string;
+  thumbnailUrl?: string | null;
+  duration?: number;
+  creatorId?: string;
+  creatorName?: string;
+  creatorUsername?: string;
+  creatorAvatarUrl?: string | null;
+  creatorIsVip?: boolean;
+  createdAt?: string | Date;
+  likeCount?: number;
+  commentCount?: number;
+  isLiked?: boolean;
+  isBookmarked?: boolean;
+  isPpv?: boolean;
+  ppvPrice?: number | null;
+  isPurchased?: boolean;
+  [key: string]: any;
+}
+
+interface FeedGridProps {
+  posts: Post[];
+  currentUserId?: string;
+}
 
 // ─── Pull-to-refresh hook ─────────────────────────────────────────────────────
 function usePullToRefresh(onRefresh: () => Promise<void>) {
@@ -52,13 +78,13 @@ function usePullToRefresh(onRefresh: () => Promise<void>) {
   return { pullDist, refreshing, onTouchStart, onTouchMove, onTouchEnd, THRESHOLD };
 }
 
-export function FeedGrid({ posts, currentUserId }) {
+export function FeedGrid({ posts, currentUserId }: FeedGridProps) {
   const router = useRouter();
-  const [postsList, setPostsList] = useState(posts);
+  const [postsList, setPostsList] = useState<Post[]>(posts);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   function handleLikeUpdate(postId: string, isLiked: boolean, newCount: number) {
-    setPostsList((prev: any[]) =>
+    setPostsList((prev) =>
       prev.map((p) => p.id === postId ? { ...p, isLiked, likeCount: newCount } : p)
     );
   }
@@ -113,15 +139,15 @@ export function FeedGrid({ posts, currentUserId }) {
           className="flex items-center justify-center"
           style={{
             height:     pullDist > 0 ? `${pullDist}px` : refreshing ? "56px" : "0px",
-            overflow:   "hidden",
+            overflow:    "hidden",
             transition: pullDist === 0 ? "height 0.3s ease" : "none",
           }}
         >
           <div className="flex items-center gap-2.5 rounded-full px-4 py-2"
             style={{
-              background:   "rgba(124,58,237,0.12)",
-              border:       "1px solid rgba(124,58,237,0.25)",
-              transform:    `scale(${0.7 + pullProgress * 0.3})`,
+              background:    "rgba(124,58,237,0.12)",
+              border:        "1px solid rgba(124,58,237,0.25)",
+              transform:     `scale(${0.7 + pullProgress * 0.3})`,
               opacity:      pullProgress,
               transition:   refreshing ? "none" : "transform 0.1s, opacity 0.1s",
             }}>
@@ -145,8 +171,8 @@ export function FeedGrid({ posts, currentUserId }) {
       )}
 
       {/* ── Posts ── */}
-      <div className="max-w-[470px] mx-auto w-full">
-        {postsList.map((post: any) => (
+      <div className="max-w-117.5 mx-auto w-full">
+        {postsList.map((post) => (
           <PostCard
             key={post.id}
             post={post}
@@ -165,7 +191,7 @@ export function FeedGrid({ posts, currentUserId }) {
             </svg>
           </div>
           <p className="text-[11px] font-bold" style={{ color: "rgba(240,234,255,0.2)" }}>
-            You're all caught up
+            You&apos;re all caught up
           </p>
         </div>
       </div>

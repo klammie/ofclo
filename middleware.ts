@@ -213,9 +213,9 @@ export async function middleware(request: NextRequest) {
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https://*.blob.core.windows.net https:",
         "media-src 'self' blob: https://*.blob.core.windows.net",
-        "connect-src 'self' https://api.maxelpay.com https://*.blob.core.windows.net",
+        "connect-src 'self' https://api.nowpayments.io https://*.blob.core.windows.net",
         "font-src 'self' data:",
-        "frame-src 'self' https://www.maxelpay.com",
+        "frame-src 'self' https://nowpayments.io",
       ].join("; ")
     );
   }

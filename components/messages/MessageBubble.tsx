@@ -1,145 +1,222 @@
 // components/messages/MessageBubble.tsx
 "use client";
+import { PpvBubble } from "./PpvBubble";
 
-import { useState } from "react";
+// ─── Theme (matches ChatWindow) ──────────────────────────────────────────────
+const V = "#7c3aed";
+const P = "#ef3976";
+const GRAD = `linear-gradient(135deg, ${V}, ${P})`;
+const BORDER = "rgba(124,58,237,0.10)";
+const BORDER_STRONG = "rgba(124,58,237,0.20)";
+const TEXT = "#e8e4f0";
 
-export function MessageBubble({ message, otherUser, currentUserId }) {
-  const [isUnlocking, setIsUnlocking] = useState(false);
-  const [isUnlocked, setIsUnlocked] = useState(message.isUnlocked || false);
-  
-  // ✅ FIXED: Proper alignment check
-  const isOwn = message.fromUserId === currentUserId;
-
-  async function handleUnlock() {
-    setIsUnlocking(true);
-    try {
-      const response = await fetch("/api/messages/unlock-ppv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messageId: message.id }),
-      });
-
-      if (!response.ok) throw new Error("Failed to unlock");
-
-      const data = await response.json();
-      if (data.unlocked) {
-        setIsUnlocked(true);
-      }
-    } catch (error) {
-      console.error("Unlock error:", error);
-      alert("Failed to unlock content. Please try again.");
-    } finally {
-      setIsUnlocking(false);
-    }
+const BUBBLE_STYLES = `
+  @keyframes cwMsgIn {
+    from { opacity: 0; transform: translateY(8px) scale(0.96); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
   }
+  .mb-media {
+    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .mb-media:hover img,
+  .mb-media:hover video {
+    transform: scale(1.03);
+  }
+`;
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface Message {
+  id: string;
+  fromUserId: string;
+  toUserId: string;
+  content: string | null;
+  mediaType?: string | null;
+  mediaUrl?: string | null;
+  thumbnailUrl?: string | null;
+  previewUrl?: string | null;
+  isPpv?: boolean;
+  ppvPrice?: string | number | null;
+  isRead: boolean;
+  createdAt: string | Date;
+  isUnlocked?: boolean;
+}
+
+interface OtherUser {
+  id: string;
+  name: string;
+  username: string;
+  avatarUrl: string | null;
+}
+
+interface MessageBubbleProps {
+  msg: Message;
+  isOwn: boolean;
+  otherUser: OtherUser;
+  onUnlocked: (id: string) => void;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function toUTC(date: string | Date | null | undefined): Date | null {
+  if (!date) return null;
+  if (date instanceof Date) return date;
+  const str = date.trim().replace(" ", "T");
+  const withZ = str.endsWith("Z") || str.includes("+") ? str : `${str}Z`;
+  const d = new Date(withZ);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function timeLabel(date: string | Date | null | undefined): string {
+  const d = toUTC(date);
+  if (!d) return "";
+  return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+}
+
+const GRADIENTS = [
+  "linear-gradient(135deg,#7c3aed,#ef3976)",
+  "linear-gradient(135deg,#0ea5e9,#7c3aed)",
+  "linear-gradient(135deg,#f59e0b,#ef3976)",
+  "linear-gradient(135deg,#4ade80,#06b6d4)",
+];
+function avatarGrad(id: string) {
+  return GRADIENTS[id.split(" ").reduce((a, c) => a + c.charCodeAt(0), 0) % GRADIENTS.length];
+}
+
+// ─── Read-receipt icon (single check → double check) ─────────────────────────
+function ReadReceipt({ isRead }: { isRead: boolean }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={isRead ? V : "rgba(232,228,240,0.25)"}
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      style={{ transition: "stroke 0.3s ease" }}
+    >
+      {isRead ? (
+        <>
+          <path d="M2 12l5 5L20 4" />
+          <path d="M9 12l5 5L20 4" />
+        </>
+      ) : (
+        <path d="M2 12l5 5L20 4" />
+      )}
+    </svg>
+  );
+}
+
+// ─── COMPONENT ────────────────────────────────────────────────────────────────
+export function MessageBubble({ msg, isOwn, otherUser, onUnlocked }: MessageBubbleProps) {
+  const isPpvLocked = msg.isPpv && !msg.isUnlocked && !isOwn;
 
   return (
-    <div className={`flex ${isOwn ? "justify-end" : "justify-start"} mb-4`}>
-      <div className={`flex gap-2 max-w-[70%] ${isOwn ? "flex-row-reverse" : ""}`}>
-        {/* Avatar */}
-        {!isOwn && (
-          <div className="w-8 h-8 rounded-full overflow-hidden bg-gradient-to-br from-indigo-500 to-purple-600 flex-shrink-0">
-            {otherUser?.avatarUrl ? (
-              <img 
-                src={otherUser.avatarUrl} 
-                alt={otherUser.name} 
-                className="w-full h-full object-cover" 
+    <div
+      className={`flex items-end gap-2.5 ${isOwn ? "flex-row-reverse" : "flex-row"}`}
+      style={{ animation: "cwMsgIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both" }}
+    >
+      <style>{BUBBLE_STYLES}</style>
+
+      {/* Other user avatar (only on their messages) */}
+      {!isOwn && (
+        <div
+          className="size-7 rounded-full overflow-hidden shrink-0 flex items-center justify-center font-bold text-white text-[10px]"
+          style={{
+            background: otherUser.avatarUrl ? "transparent" : avatarGrad(otherUser.id),
+            border: "1.5px solid rgba(124,58,237,0.25)",
+          }}
+        >
+          {otherUser.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={otherUser.avatarUrl} alt={otherUser.name} className="size-full object-cover" />
+          ) : (
+            otherUser.name.charAt(0).toUpperCase()
+          )}
+        </div>
+      )}
+
+      {/* Bubble column */}
+      <div className={`max-w-[68%] flex flex-col gap-1 ${isOwn ? "items-end" : "items-start"}`}>
+        {/* ── PPV locked → delegate to PpvBubble ── */}
+        {isPpvLocked ? (
+          <PpvBubble msg={msg} onUnlocked={onUnlocked} />
+        ) : msg.mediaUrl ? (
+          /* ── Media message (unlocked or own PPV) ── */
+          <div className="mb-media rounded-2xl overflow-hidden border" style={{ borderColor: BORDER_STRONG, maxWidth: 280 }}>
+            {msg.mediaType === "video" ? (
+              <video
+                src={msg.mediaUrl}
+                controls
+                className="w-full max-h-72 object-cover"
+                controlsList="nodownload"
+                onContextMenu={(e) => e.preventDefault()}
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-white text-xs font-bold">
-                {otherUser?.name?.charAt(0) || '?'}
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={msg.mediaUrl}
+                alt={msg.content ?? "Media"}
+                className="w-full max-h-72 object-cover"
+                onContextMenu={(e) => e.preventDefault()}
+              />
+            )}
+            {msg.content && (
+              <p
+                className="px-3 py-2 text-[12px] leading-relaxed"
+                style={{
+                  color: TEXT,
+                  background: isOwn ? "rgba(124,58,237,0.18)" : "rgba(255,255,255,0.04)",
+                }}
+              >
+                {msg.content}
+              </p>
+            )}
+            {/* Own PPV label (creator sees what they sent) */}
+            {msg.isPpv && isOwn && msg.ppvPrice && (
+              <div
+                className="flex items-center gap-1.5 px-3 py-1.5 border-t"
+                style={{ borderColor: "rgba(255,255,255,0.08)", background: "rgba(239,57,118,0.08)" }}
+              >
+                <span className="text-[10px]">💰</span>
+                <span className="text-[10px] font-bold" style={{ color: P }}>
+                  PPV · ${(typeof msg.ppvPrice === "string" ? parseFloat(msg.ppvPrice) : msg.ppvPrice).toFixed(2)}
+                </span>
               </div>
             )}
+          </div>
+        ) : (
+          /* ── Text message ── */
+          <div
+            className="px-4 py-2.5"
+            style={
+              isOwn
+                ? {
+                    background: GRAD,
+                    borderRadius: "18px 18px 6px 18px",
+                    boxShadow: "0 4px 14px rgba(124,58,237,0.22)",
+                  }
+                : {
+                    background: "rgba(255,255,255,0.05)",
+                    border: `1px solid ${BORDER}`,
+                    borderRadius: "18px 18px 18px 6px",
+                  }
+            }
+          >
+            <p
+              className="text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-words"
+              style={{ color: isOwn ? "#fff" : TEXT }}
+            >
+              {msg.content}
+            </p>
           </div>
         )}
 
-        {/* Message Content */}
-        <div className="flex flex-col">
-          <div
-            className={`rounded-2xl px-4 py-2 ${
-              isOwn
-                ? "bg-gradient-to-r from-pink-500 to-purple-600 text-white"
-                : "bg-gray-800 text-white"
-            }`}
-          >
-            {/* PPV Content */}
-            {message.isPpv ? (
-              <div>
-                {isOwn || isUnlocked ? (
-                  // Show unlocked content
-                  <div className="space-y-2">
-                    {message.mediaType === "image" ? (
-                      <img
-                        src={message.mediaUrl}
-                        alt="PPV content"
-                        className="w-full rounded-lg max-w-sm"
-                      />
-                    ) : message.mediaType === "video" ? (
-                      <video
-                        src={message.mediaUrl}
-                        controls
-                        className="w-full rounded-lg max-w-sm"
-                      />
-                    ) : null}
-                    {message.content && (
-                      <p className="text-sm mt-2">{message.content}</p>
-                    )}
-                    {isOwn && (
-                      <p className="text-xs text-white/70 mt-1">
-                        💰 PPV Content - ${message.ppvPrice}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  // Show locked PPV preview
-                  <div className="relative w-64">
-                    <div className="w-full h-48 bg-black/50 rounded-lg flex flex-col items-center justify-center backdrop-blur-sm border border-white/20">
-                      {/* Blurred preview */}
-                      {message.thumbnailUrl && (
-                        <img
-                          src={message.thumbnailUrl}
-                          alt="Preview"
-                          className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-20"
-                        />
-                      )}
-                      
-                      {/* Lock overlay */}
-                      <div className="relative z-10 text-center p-4">
-                        <div className="w-12 h-12 bg-yellow-500/20 rounded-full flex items-center justify-center mb-3 mx-auto border border-yellow-500/30">
-                          <span className="text-2xl">🔒</span>
-                        </div>
-                        <h4 className="text-white font-bold text-sm mb-1">
-                          Exclusive Content
-                        </h4>
-                        <p className="text-gray-400 text-xs mb-3">
-                          Unlock this {message.mediaType || 'content'}
-                        </p>
-                        <button
-                          onClick={handleUnlock}
-                          disabled={isUnlocking}
-                          className="px-4 py-2 rounded-lg bg-gradient-to-r from-yellow-500 to-orange-600 text-white font-bold text-sm hover:from-yellow-600 hover:to-orange-700 transition-all disabled:opacity-50"
-                        >
-                          {isUnlocking ? "Unlocking..." : `Unlock for $${message.ppvPrice}`}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              // Regular text message
-              <p className="break-words whitespace-pre-wrap">{message.content}</p>
-            )}
-          </div>
-
-          {/* Timestamp */}
-          <div className={`text-xs text-gray-500 mt-1 ${isOwn ? "text-right" : "text-left"}`}>
-            {new Date(message.createdAt).toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-            {isOwn && message.isRead && <span className="ml-1 text-blue-400">✓✓</span>}
-          </div>
+        {/* ── Timestamp + read receipt ── */}
+        <div className={`flex items-center gap-1.5 ${isOwn ? "flex-row-reverse" : ""}`}>
+          <span className="text-[9px] tabular-nums" style={{ color: "rgba(232,228,240,0.25)" }}>
+            {timeLabel(msg.createdAt)}
+          </span>
+          {isOwn && <ReadReceipt isRead={Boolean(msg.isRead)} />}
         </div>
       </div>
     </div>

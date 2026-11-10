@@ -1,7 +1,7 @@
 // app/api/cron/publish-scheduled-posts/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { posts, creators } from "@/db/schema";
+import { posts, scheduledPosts, creators } from "@/db/schema";
 import { eq, and, lte, sql } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
@@ -36,12 +36,15 @@ export async function GET(req: NextRequest) {
         })
         .where(eq(posts.id, post.id));
 
+      await db
+        .update(scheduledPosts)
+        .set({ status: "published", updatedAt: new Date() })
+        .where(eq(scheduledPosts.publishedPostId, post.id));
+
       // Update creator post count
-      await db.execute(sql`
-        UPDATE ${creators}
-        SET post_count = post_count + 1
-        WHERE id = ${post.creatorId}
-      `);
+      await db.update(creators)
+        .set({ postCount: sql`${creators.postCount} + 1` })
+        .where(eq(creators.id, post.creatorId));
 
       publishedCount++;
       console.log(`[Cron] Published scheduled post: ${post.id}`);

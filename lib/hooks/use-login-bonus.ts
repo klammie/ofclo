@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import type { LoginBonusData, ClaimResponse, ApiError } from "@/lib/types";
+import { emitStatusXpEarned } from "@/lib/status-xp.client";
 
 interface UseLoginBonusReturn {
   data: LoginBonusData | null;
@@ -78,6 +79,7 @@ export function useLoginBonus(seasonId = 1): UseLoginBonusReturn {
       }
       const result: ClaimResponse = await res.json();
       setClaimResult(result);
+      emitStatusXpEarned(result.statusXpAwarded ?? 0);
       await fetchData();
     } catch (e: any) {
       setError(e.message ?? "Failed to claim reward");

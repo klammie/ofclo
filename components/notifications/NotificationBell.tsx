@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import type { Notification, NotificationType } from "@/lib/types";
 import { useAppCounts, invalidateCounts } from "@/lib/hooks/useAppCounts";
+import Image from "next/image";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const P    = "#ef3976";
@@ -12,7 +13,6 @@ const V    = "#7c3aed";
 const GRAD = `linear-gradient(135deg, ${V} 0%, ${P} 100%)`;
 const CARD = "#1a1635";
 const SURF = "#13112b";
-const BG   = "#0d0d1a";
 const BORDER = "rgba(124,58,237,0.18)";
 
 function cn(...c: (string | boolean | undefined | null)[]) {
@@ -82,7 +82,7 @@ function NotificationRow({
       }}
     >
       {/* Left: unread dot + icon */}
-      <div className="relative flex-shrink-0 mt-0.5">
+      <div className="relative shrink-0 mt-0.5">
         {/* Unread indicator */}
         {!notif.isRead && (
           <span
@@ -97,7 +97,7 @@ function NotificationRow({
             className="size-9 rounded-full border-2 overflow-hidden"
             style={{ borderColor: color + "40" }}
           >
-            <img src={notif.actorAvatar} className="size-full object-cover" alt="" />
+            <Image src={notif.actorAvatar} className="size-full object-cover" alt="" />
           </div>
         ) : (
           <div
@@ -132,7 +132,7 @@ function NotificationRow({
       {!notif.isRead && (
         <button
           onClick={(e) => { e.stopPropagation(); onRead(notif.id); }}
-          className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg p-1"
+          className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg p-1"
           style={{ color: "rgba(240,234,255,0.4)" }}
           title="Mark as read"
         >
@@ -204,7 +204,7 @@ function NotificationPanel({
     <>
       {/* Header */}
       <div
-        className="flex items-center justify-between px-4 py-3.5 border-b flex-shrink-0"
+        className="flex items-center justify-between px-4 py-3.5 border-b shrink-0"
         style={{ background: SURF, borderColor: BORDER }}
       >
         <div className="flex items-center gap-2">
@@ -245,7 +245,7 @@ function NotificationPanel({
 
       {/* Filter pills */}
       <div
-        className="flex gap-1.5 px-4 py-2.5 border-b flex-shrink-0"
+        className="flex gap-1.5 px-4 py-2.5 border-b shrink-0"
         style={{ borderColor: BORDER, background: SURF }}
       >
         {(["all", "unread"] as const).map((f) => (
@@ -274,7 +274,7 @@ function NotificationPanel({
                 className="flex items-start gap-3 px-4 py-3.5 border-b animate-pulse"
                 style={{ borderColor: "rgba(124,58,237,0.08)" }}
               >
-                <div className="size-9 rounded-xl flex-shrink-0" style={{ background: "rgba(124,58,237,0.1)" }} />
+                <div className="size-9 rounded-xl shrink-0" style={{ background: "rgba(124,58,237,0.1)" }} />
                 <div className="flex-1 flex flex-col gap-2">
                   <div className="h-3 rounded-full w-3/4" style={{ background: "rgba(124,58,237,0.1)" }} />
                   <div className="h-2.5 rounded-full w-full" style={{ background: "rgba(124,58,237,0.07)" }} />
@@ -317,7 +317,7 @@ function NotificationPanel({
 
       {/* Footer */}
       <div
-        className="px-4 py-2.5 border-t flex-shrink-0 text-center"
+        className="px-4 py-2.5 border-t shrink-0 text-center"
         style={{ borderColor: BORDER, background: SURF }}
       >
         <p className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(240,234,255,0.25)" }}>
@@ -331,7 +331,7 @@ function NotificationPanel({
     <>
       {/* ── Mobile: fixed, centered on screen ── */}
       <div
-        className="sm:hidden fixed inset-x-4 top-16 z-[60] rounded-[20px] border overflow-hidden flex flex-col"
+        className="sm:hidden fixed inset-x-4 top-16 z-6 rounded-4xl border overflow-hidden flex flex-col"
         style={{
           background:  CARD,
           borderColor: BORDER,
@@ -344,7 +344,7 @@ function NotificationPanel({
 
       {/* ── Desktop: dropdown anchored to bell ── */}
       <div
-        className="hidden sm:flex absolute right-0 top-full mt-2 w-[380px] rounded-[20px] border overflow-hidden z-50 flex-col"
+        className="hidden sm:flex absolute right-0 top-full mt-2 w-95 rounded-4xl border overflow-hidden z-50 flex-col"
         style={{
           background:  CARD,
           borderColor: BORDER,
@@ -412,7 +412,7 @@ export function NotificationBell() {
         {/* Unread badge */}
         {liveUnreadCount > 0 && (
           <span
-            className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full flex items-center justify-center text-[9px] font-black text-white px-1"
+            className="absolute -top-1 -right-1 min-w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-black text-white px-1"
             style={{ background: GRAD, boxShadow: "0 0 0 2px #101024" }}
           >
             {liveUnreadCount > 99 ? "99+" : liveUnreadCount}

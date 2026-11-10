@@ -11,7 +11,7 @@ interface AppCounts {
 // Module-level cache — persists across component mounts within the same tab session
 let cache: AppCounts         = { messages: 0, notifications: 0 };
 let lastFetched: number      = 0;
-let listeners: Set<() => void> = new Set();
+const listeners: Set<() => void> = new Set();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes — only refetch after this
 
 function notify() { listeners.forEach((fn) => fn()); }

@@ -4,7 +4,21 @@
 import { useState } from "react";
 import { CreatorCard } from "./CreatorCard";
 
-export function AgencyDashboard({ data }) {
+interface AgencyDashboardData {
+  creators: Array<{
+    creator_id: string;
+    creator_name: string;
+    username: string;
+  }>;
+  stats: {
+    total_creators: number;
+    total_subscribers: number;
+    total_revenue: string;
+    total_posts: number;
+  };
+}
+
+export function AgencyDashboard({ data }: { data: AgencyDashboardData }) {
   const [searchQuery, setSearchQuery] = useState("");
 
   const filteredCreators = data.creators.filter(creator =>
@@ -29,13 +43,13 @@ export function AgencyDashboard({ data }) {
         <StatCard
           icon="👥"
           label="Total Creators"
-          value={data.stats.total_creators}
+          value={String(data.stats.total_creators)}
           color="blue"
         />
         <StatCard
           icon="⭐"
           label="Active Subscribers"
-          value={data.stats.total_subscribers}
+          value={String(data.stats.total_subscribers)}
           color="purple"
         />
         <StatCard
@@ -47,7 +61,7 @@ export function AgencyDashboard({ data }) {
         <StatCard
           icon="📸"
           label="Total Posts"
-          value={data.stats.total_posts}
+          value={String(data.stats.total_posts)}
           color="pink"
         />
       </div>
@@ -93,7 +107,7 @@ export function AgencyDashboard({ data }) {
   );
 }
 
-function StatCard({ icon, label, value, color }) {
+function StatCard({ icon, label, value, color }: { icon: string; label: string; value: string | number; color: "blue" | "purple" | "green" | "pink" }) {
   const colorClasses = {
     blue: "from-blue-500 to-indigo-600",
     purple: "from-purple-500 to-pink-600",
@@ -107,7 +121,7 @@ function StatCard({ icon, label, value, color }) {
         <span className="text-3xl">{icon}</span>
       </div>
       <div className="text-gray-400 text-sm mb-1">{label}</div>
-      <div className={`text-3xl font-black bg-gradient-to-r ${colorClasses[color]} bg-clip-text text-transparent`}>
+      <div className={`text-3xl font-black bg-linear-to-r ${colorClasses[color]} bg-clip-text text-transparent`}>
         {value}
       </div>
     </div>

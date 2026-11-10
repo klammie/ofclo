@@ -5,6 +5,7 @@ import { agencies, agencyCreators, creators, user, profiles } from "@/db/schema"
 import { eq, and } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { CreatorManagementTabs } from "@/components/agency/CreatorManagementTabs";
+import { CreatorAvatarEditor } from "@/components/agency/creators/CreatorAvatarEditor";
 import { getCreatorFullStats } from "@/lib/queries/agency";
 import Link from "next/link";
 
@@ -49,6 +50,7 @@ export default async function ManageCreatorPage({
       id: creators.id,
       userId: creators.userId,
       userName: user.name,
+      googleImage: user.image,
       username: profiles.username,
       avatarUrl: profiles.avatarUrl,
       bio: profiles.bio,
@@ -68,49 +70,51 @@ export default async function ManageCreatorPage({
     redirect("/dashboard/agency");
   }
 
+  // Convert vipPrice to number if it's a string
+  const creatorWithTypes = {
+    ...creator,
+    avatarUrl: creator.avatarUrl ?? creator.googleImage ?? null,
+    vipPrice: creator.vipPrice != null ? Number(creator.vipPrice) : null,
+  };
+
   // Get full stats
   const stats = await getCreatorFullStats(creatorId);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 p-6">
+    <div className="min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900 p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8 flex items-start gap-6">
-          {/* Avatar */}
-          <div className="w-24 h-24 rounded-full overflow-hidden bg-gradient-to-br from-indigo-500 to-purple-600 flex-shrink-0">
-            {creator.avatarUrl ? (
-              <img src={creator.avatarUrl} alt={creator.userName} className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-white text-3xl font-bold">
-                {creator.userName.charAt(0)}
-              </div>
-            )}
-          </div>
+          <CreatorAvatarEditor
+            creatorId={creatorId}
+            name={creatorWithTypes.userName}
+            avatarUrl={creatorWithTypes.avatarUrl}
+          />
 
           {/* Info */}
           <div className="flex-1">
             <div className="flex items-center gap-3 mb-2">
-              <h1 className="text-4xl font-black text-white">{creator.userName}</h1>
-              {creator.isVerified && (
+              <h1 className="text-4xl font-black text-white">{creatorWithTypes.userName}</h1>
+              {creatorWithTypes.isVerified && (
                 <svg className="w-8 h-8 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               )}
             </div>
-            <p className="text-pink-400 font-semibold mb-3">@{creator.username || 'username'}</p>
-            
+            <p className="text-pink-400 font-semibold mb-3">@{creatorWithTypes.username || 'username'}</p>
+
             {/* Quick Stats */}
             <div className="flex items-center gap-6 text-sm">
               <div>
-                <span className="text-white font-bold">{creator.subscriberCount}</span>
+                <span className="text-white font-bold">{creatorWithTypes.subscriberCount}</span>
                 <span className="text-gray-400 ml-1">Subscribers</span>
               </div>
               <div>
-                <span className="text-white font-bold">{creator.postCount}</span>
+                <span className="text-white font-bold">{creatorWithTypes.postCount}</span>
                 <span className="text-gray-400 ml-1">Posts</span>
               </div>
               <div>
-                <span className="text-white font-bold">${creator.standardPrice}</span>
+                <span className="text-white font-bold">{creatorWithTypes.standardPrice} coins</span>
                 <span className="text-gray-400 ml-1">/ month</span>
               </div>
             </div>
@@ -119,7 +123,7 @@ export default async function ManageCreatorPage({
           {/* Quick Actions - ✅ FIXED: Changed button to Link */}
           <div className="flex gap-3">
             <Link
-              href={`/${creator.username}`}
+              href={`/${creatorWithTypes.username}`}
               target="_blank"
               className="px-4 py-2 rounded-lg bg-gray-800 text-white font-semibold hover:bg-gray-700 transition-colors"
             >
@@ -129,8 +133,8 @@ export default async function ManageCreatorPage({
         </div>
 
         {/* Management Tabs */}
-        <CreatorManagementTabs 
-          creator={creator} 
+        <CreatorManagementTabs
+          creator={creatorWithTypes}
           stats={stats}
           agencyId={agency.id}
         />

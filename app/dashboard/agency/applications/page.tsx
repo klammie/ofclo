@@ -2,50 +2,41 @@
 import { requireRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { creatorApplication, user } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, ne, sql } from "drizzle-orm";
 import { ApplicationsList } from "@/components/agency/ApplicationsList";
 
 export default async function ApplicationsPage() {
   await requireRole("agency");
 
   // Get all pending applications
-  const applications = await db.execute<{
-    id: string;
-    user_id: string;
-    user_name: string;
-    user_email: string;
-    display_name: string;
-    bio: string;
-    why: string;
-    social_links: string | null;
-    content_type: string;
-    expected_revenue: string | null;
-    status: string;
-    created_at: Date;
-  }>(sql`
-    SELECT 
-      ca.id,
-      ca.user_id,
-      u.name as user_name,
-      u.email as user_email,
-      ca.display_name,
-      ca.bio,
-      ca.why,
-      ca.social_links,
-      ca.content_type,
-      ca.expected_revenue,
-      ca.status,
-      ca.created_at
-    FROM ${creatorApplication} ca
-    JOIN ${user} u ON ca.user_id = u.id
-    ORDER BY 
-      CASE ca.status 
-        WHEN 'pending' THEN 1 
-        WHEN 'approved' THEN 2 
-        WHEN 'rejected' THEN 3 
-      END,
-      ca.created_at DESC
-  `);
+  const applications = await db.select({
+    id: creatorApplication.id,
+    user_id: creatorApplication.userId,
+    user_name: user.name,
+    user_email: user.email,
+    display_name: creatorApplication.displayName,
+    bio: creatorApplication.bio,
+    why: creatorApplication.contentDescription,
+    social_links: creatorApplication.socialLinks,
+    content_type: creatorApplication.categories,
+    expected_revenue: sql<string | null>`NULL`,
+    status: sql<string>`CASE
+      WHEN ${creatorApplication.status} IN ('submitted', 'under_review', 'more_info_required') THEN 'pending'
+      ELSE ${creatorApplication.status}
+    END`,
+    created_at: creatorApplication.createdAt,
+  }).from(creatorApplication)
+    .innerJoin(user, eq(creatorApplication.userId, user.id))
+    .where(ne(creatorApplication.status, "draft"))
+    .orderBy(
+      sql`CASE
+        WHEN ${creatorApplication.status} IN ('submitted', 'under_review', 'more_info_required') THEN 1
+        WHEN ${creatorApplication.status} = 'approved' THEN 2
+        WHEN ${creatorApplication.status} = 'rejected' THEN 3
+        ELSE 4
+      END`,
+      desc(creatorApplication.createdAt),
+    );
 
   return (
     <div className="min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900 p-6">
@@ -59,7 +50,7 @@ export default async function ApplicationsPage() {
           </p>
         </div>
 
-        <ApplicationsList applications={applications.rows} />
+        <ApplicationsList applications={applications} />
       </div>
     </div>
   );

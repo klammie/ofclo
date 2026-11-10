@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { bookmarks } from "@/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
+import { recordQuestAction } from "@/lib/quest-progress.service";
 
 export async function POST(req: NextRequest) {
   const { session, error } = await assertRole(req, "user", "creator", "agency");
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
         postId,
       });
 
+      await recordQuestAction(session.user.id, "bookmark_post");
       return NextResponse.json({ bookmarked: true });
     }
   } catch (err) {

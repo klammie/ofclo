@@ -5,9 +5,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { db } from "@/db";
-import { subscriptions, creators, user } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import {
+  renewSubscriptionWithCoins,
+  SubscriptionCoinError,
+} from "@/lib/subscription-coin.service";
 
 export async function POST(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -17,46 +18,23 @@ export async function POST(req: NextRequest) {
   if (!subscriptionId) return NextResponse.json({ error: "subscriptionId required" }, { status: 400 });
 
   try {
-    // Verify this subscription belongs to the current user and is cancelled
-    const [sub] = await db
-      .select()
-      .from(subscriptions)
-      .where(
-        and(
-          eq(subscriptions.id,     subscriptionId),
-          eq(subscriptions.userId, session.user.id),
-        )
-      )
-      .limit(1);
-
-    if (!sub) {
-      return NextResponse.json({ error: "Subscription not found" }, { status: 404 });
-    }
-    if (sub.status === "active") {
-      return NextResponse.json({ error: "Subscription is already active" }, { status: 409 });
-    }
-
-    // Push billing date forward one month from today
-    const nextBilling = new Date();
-    nextBilling.setMonth(nextBilling.getMonth() + 1);
-
-    await db
-      .update(subscriptions)
-      .set({
-        status:          "active",
-        cancelledAt:     null,
-        nextBillingDate: nextBilling,
-        updatedAt:       new Date(),
-      })
-      .where(eq(subscriptions.id, subscriptionId));
-
+    const result = await renewSubscriptionWithCoins(session.user.id, subscriptionId);
     return NextResponse.json({
-      success:        true,
-      message:        "Subscription renewed successfully!",
-      nextBillingDate: nextBilling.toISOString(),
+      success: true,
+      message: `Subscription renewed for ${result.coinsRequired} coins.`,
+      nextBillingDate: result.subscription.currentPeriodEnd.toISOString(),
+      coinsBalance: result.coinsBalance,
+      statusXpAwarded: result.statusXpAwarded,
     });
-  } catch (e: any) {
-    console.error("[POST /api/subscriptions/renew]", e?.message);
-    return NextResponse.json({ error: "Failed to renew subscription" }, { status: 500 });
+  } catch (error) {
+    if (error instanceof SubscriptionCoinError) {
+      return NextResponse.json({
+        error: error.message,
+        code: error.code,
+        coinsRequired: error.coinsRequired,
+      }, { status: error.status });
+    }
+    console.error("[POST /api/subscriptions/renew]", error);
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to renew subscription" }, { status: 500 });
   }
 }

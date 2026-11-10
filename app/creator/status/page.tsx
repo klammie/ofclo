@@ -102,8 +102,8 @@ export default function CreatorStatus({ profile, creatorAccount }: CreatorStatus
   const config = getStatusConfig();
   const StatusIcon = config.icon;
 
-  const subscriptionPrice = (creatorAccount.standardPrice / 100).toFixed(2);
-  const vipPrice = parseFloat(creatorAccount.vipPrice).toFixed(2);
+  const subscriptionPrice = Math.round(creatorAccount.standardPrice);
+  const vipPrice = Math.round(Number(creatorAccount.vipPrice) * 100);
   const totalEarnings = parseFloat(creatorAccount.totalEarnings).toFixed(2);
   const pendingPayout = parseFloat(creatorAccount.pendingPayout).toFixed(2);
 
@@ -184,7 +184,7 @@ export default function CreatorStatus({ profile, creatorAccount }: CreatorStatus
                 <TrendingUp className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">${subscriptionPrice}</div>
+                <div className="text-2xl font-bold">{subscriptionPrice} coins</div>
                 <p className="text-xs text-muted-foreground">Per month</p>
               </CardContent>
             </Card>

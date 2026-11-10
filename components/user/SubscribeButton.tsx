@@ -3,6 +3,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { emitStatusXpEarned } from "@/lib/status-xp.client";
 
 interface SubscribeButtonProps {
   creatorId:    string;
@@ -31,7 +32,7 @@ export function SubscribeButton({
     setError(null);
     startTransition(async () => {
       try {
-        const res = await fetch("/api/checkout/subscribe", {
+        const res = await fetch("/api/subscriptions/subscribe", {
           method:  "POST",
           headers: { "Content-Type": "application/json" },
           body:    JSON.stringify({ creatorId, tier: selectedTier }),
@@ -44,12 +45,12 @@ export function SubscribeButton({
           return;
         }
 
-        // Redirect to MaxelPay hosted checkout page
-        // User picks their crypto (ETH, USDT, BNB, etc.) on MaxelPay's UI
-        window.location.href = data.checkoutUrl;
+        emitStatusXpEarned(data.statusXpAwarded);
+        router.refresh();
+        setShowModal(false);
 
-      } catch {
-        setError("Network error. Please try again.");
+      } catch (error) {
+        setError(error instanceof Error ? error.message : "Network error. Please try again.");
       }
     });
   }
@@ -72,7 +73,7 @@ export function SubscribeButton({
         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold text-white transition-opacity hover:opacity-90"
         style={{ background: accentColor }}
       >
-        💎 Subscribe with Crypto
+        💎 Subscribe with Coins
       </button>
 
       {/* Tier selection modal */}
@@ -86,8 +87,7 @@ export function SubscribeButton({
               Subscribe to {creatorName}
             </h3>
             <p className="text-gray-500 text-sm mb-6">
-              Pay with ETH, USDT, BNB or 100+ cryptocurrencies via MaxelPay.
-              No KYC required.
+              Use coins in your wallet. 100 coins = $1.
             </p>
 
             {/* Tier options */}
@@ -110,7 +110,7 @@ export function SubscribeButton({
                   </div>
                   <div className="text-right">
                     <div className="text-white font-black text-lg">
-                      ${tier === "vip" ? vipPrice : standardPrice}
+                      {Math.round(tier === "vip" ? vipPrice : standardPrice)} coins
                     </div>
                     <div className="text-gray-600 text-xs">/ month</div>
                   </div>
@@ -121,20 +121,6 @@ export function SubscribeButton({
             {error && (
               <p className="text-red-400 text-sm mb-4 bg-red-400/10 rounded-lg p-3">{error}</p>
             )}
-
-            {/* Supported cryptos */}
-            <div className="flex gap-2 mb-5 flex-wrap">
-              {["ETH", "USDT", "BNB", "MATIC", "BTC"].map(c => (
-                <span
-                  key={c}
-                  className="text-[10px] font-bold px-2 py-1 rounded-md"
-                  style={{ background: "#ffffff10", color: "#888" }}
-                >
-                  {c}
-                </span>
-              ))}
-              <span className="text-[10px] text-gray-600">+100 more</span>
-            </div>
 
             <div className="flex gap-3">
               <button
@@ -149,13 +135,11 @@ export function SubscribeButton({
                 className="flex-1 py-2.5 rounded-lg text-sm font-bold text-white transition-opacity disabled:opacity-50"
                 style={{ background: accentColor }}
               >
-                {isPending ? "Redirecting…" : "Pay with Crypto →"}
+                {isPending ? "Subscribing…" : "Subscribe with Coins"}
               </button>
             </div>
 
-            <p className="text-center text-gray-600 text-[11px] mt-4">
-              Powered by MaxelPay · 0.4% fee · No KYC
-            </p>
+            <p className="text-center text-gray-600 text-[11px] mt-4">100 coins = $1.00</p>
           </div>
         </div>
       )}

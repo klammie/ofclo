@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { posts, agencyCreators, agencies } from "@/db/schema";
+import { posts, scheduledPosts, agencyCreators, agencies } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
@@ -30,6 +30,18 @@ export async function POST(req: NextRequest) {
   if (!rel) return NextResponse.json({ error: "You do not manage this creator" }, { status: 403 });
 
   try {
+    const postStatus = status ?? "published";
+    const scheduledDate = scheduledFor ? new Date(scheduledFor) : null;
+    if (
+      postStatus === "scheduled" &&
+      (!scheduledDate || Number.isNaN(scheduledDate.getTime()))
+    ) {
+      return NextResponse.json(
+        { error: "A valid scheduled date is required" },
+        { status: 400 }
+      );
+    }
+
     const [post] = await db.insert(posts).values({
       id:           randomUUID(),
       creatorId,
@@ -40,14 +52,29 @@ export async function POST(req: NextRequest) {
       thumbnailUrl: thumbnailUrl ?? null,
       duration:     duration ?? null,
       isLocked:     isLocked ?? false,
-      ppvPrice:     ppvPrice ? Math.round(ppvPrice * 100) : null,
-      status:       status ?? "published",
-      scheduledFor: scheduledFor ? new Date(scheduledFor) : null,
+      ppvPrice:     ppvPrice != null ? Number(ppvPrice).toFixed(2) : null,
+      status:       postStatus,
+      scheduledFor: scheduledDate,
+      publishedAt:  postStatus === "published" ? new Date() : null,
       likeCount:    0,
       commentCount: 0,
-      createdAt:    new Date(),
-      updatedAt:    new Date(),
     }).returning();
+
+    if (postStatus === "scheduled") {
+      await db.insert(scheduledPosts).values({
+        creatorId,
+        title: title ?? "Untitled post",
+        description: description ?? null,
+        mediaType,
+        mediaUrl,
+        thumbnailUrl: thumbnailUrl ?? null,
+        isLocked: isLocked ?? false,
+        ppvPrice: post.ppvPrice,
+        scheduledFor: scheduledDate!,
+        status: "scheduled",
+        publishedPostId: post.id,
+      });
+    }
 
     return NextResponse.json({ success: true, post }, { status: 201 });
   } catch (e: any) {

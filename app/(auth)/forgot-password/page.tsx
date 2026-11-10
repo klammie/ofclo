@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { authClient } from "@/app/lib/auth-client";
+import { authClient } from "@/lib/auth/client";
 import { AuthShell, AuthInput, AuthButton, AuthLink, AlertBox } from "@/components/auth/AuthUi";
 
 export default function ForgotPasswordPage() {
@@ -16,13 +16,21 @@ export default function ForgotPasswordPage() {
     setError("");
 
     try {
-      await authClient.forgetPassword({
+      const result = await authClient.requestPasswordReset({
         email,
         redirectTo: `${window.location.origin}/reset-password`,
       });
+      if (result.error) {
+        setError(result.error.message ?? "Something went wrong. Please try again.");
+        return;
+      }
       setSent(true);
-    } catch (e: any) {
-      setError(e.message ?? "Something went wrong. Please try again.");
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -56,7 +64,13 @@ export default function ForgotPasswordPage() {
       title="Forgot your password?"
       subtitle="Enter your email and we'll send you a reset link."
     >
-      <div className="flex flex-col gap-5">
+      <form
+        className="flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSubmit();
+        }}
+      >
         {error && <AlertBox type="error">{error}</AlertBox>}
 
         <AuthInput
@@ -67,10 +81,9 @@ export default function ForgotPasswordPage() {
           placeholder="you@example.com"
           icon="✉️"
           required
-          onKeyDown={(e: any) => e.key === "Enter" && handleSubmit()}
         />
 
-        <AuthButton onClick={handleSubmit} loading={loading} disabled={!email.trim()}>
+        <AuthButton type="submit" loading={loading} disabled={!email.trim()}>
           Send Reset Link
         </AuthButton>
 
@@ -78,7 +91,7 @@ export default function ForgotPasswordPage() {
           Remember your password?{" "}
           <AuthLink href="/login">Sign in</AuthLink>
         </p>
-      </div>
+      </form>
     </AuthShell>
   );
 }

@@ -1,69 +1,43 @@
 // app/dashboard/creator/messages/page.tsx
-// Creator messages - view conversations and start new ones with subscribers
-
 import { requireRole } from "@/lib/auth/guard";
 import { getUserConversations, getTotalUnreadCount } from "@/lib/queries/message";
-import { getCreatorSubscribers } from "@/lib/queries/creator";
-import { db } from "@/db";
-import { creators } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { getCreatorByUserId, getCreatorSubscribers } from "@/lib/queries/creator";
 import { ConversationList } from "@/components/messages/ConversationList";
 import { SubscriberQuickList } from "@/components/messages/SubscriberQuickList";
+import { PageHeader, Panel } from "@/components/creator/UI";
 import { redirect } from "next/navigation";
 
 export default async function CreatorMessagesPage() {
   const { user } = await requireRole("creator");
+  const creator = await getCreatorByUserId(user.id);
+  if (!creator) redirect("/onboarding/creator");
 
-  // Get creator profile
-  const [creator] = await db
-    .select()
-    .from(creators)
-    .where(eq(creators.userId, user.id))
-    .limit(1);
-
-  if (!creator) {
-    redirect("/onboarding/creator");
-  }
-
-  // Get conversations
-  const conversations = await getUserConversations(user.id);
-  const unreadCount = await getTotalUnreadCount(user.id);
-
-  // Get subscribers (for starting new conversations)
-  const { subscribers } = await getCreatorSubscribers(creator.id, 1, 50);
+  // Parallel fetches
+  const [conversations, unreadCount, { subscribers }] = await Promise.all([
+    getUserConversations(user.id),
+    getTotalUnreadCount(user.id),
+    getCreatorSubscribers(creator.id, 1, 50),
+  ]);
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900">
-      <div className="max-w-7xl mx-auto p-6">
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-4xl font-black text-white mb-2">
-            💬 Messages
-          </h1>
-          <p className="text-gray-400">
-            {unreadCount > 0 
-              ? `You have ${unreadCount} unread message${unreadCount === 1 ? '' : 's'} from subscribers`
-              : "Chat with your subscribers"
-            }
-          </p>
-        </div>
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="space-y-6">
+        <PageHeader
+          title="Messages"
+          description={
+            unreadCount > 0
+              ? `${unreadCount} unread message${unreadCount === 1 ? "" : "s"} from subscribers.`
+              : "Chat with your subscribers."
+          }
+        />
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Conversations (2/3 width) */}
-          <div className="lg:col-span-2 bg-gray-900/50 backdrop-blur-sm rounded-2xl border border-white/10 overflow-hidden h-[calc(100vh-200px)]">
-            <ConversationList 
-              conversations={conversations}
-              currentUserId={user.id}
-            />
-          </div>
-
-          {/* Subscribers List (1/3 width) */}
-          <div className="bg-gray-900/50 backdrop-blur-sm rounded-2xl border border-white/10 overflow-hidden h-[calc(100vh-200px)]">
-            <SubscriberQuickList 
-              subscribers={subscribers}
-              conversations={conversations}
-            />
-          </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Panel className="h-[calc(100dvh-16rem)] min-h-105 lg:col-span-2">
+            <ConversationList conversations={conversations} currentUserId={user.id} />
+          </Panel>
+          <Panel className="h-[calc(100dvh-16rem)] min-h-105">
+            <SubscriberQuickList subscribers={subscribers} conversations={conversations} />
+          </Panel>
         </div>
       </div>
     </div>

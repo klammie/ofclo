@@ -8,11 +8,12 @@ import { auth }           from "@/lib/auth";
 
 export async function POST(
   req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { session, error } = await assertRole(req, "admin");
+  const { error } = await assertRole(req, "admin");
   if (error) return error;
 
+  const { id } = await params;
   const { role } = await req.json() as {
     role: "admin" | "agency" | "creator" | "user";
   };
@@ -26,7 +27,7 @@ export async function POST(
   // invalidates any existing sessions for that user.
   await auth.api.setRole({
     body: {
-      userId: params.id,
+      userId: id,
       role,
     },
     // Pass the current admin's headers so BetterAuth can authorize the action

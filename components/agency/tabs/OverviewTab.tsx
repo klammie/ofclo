@@ -11,7 +11,6 @@
 const V      = "#7c3aed";
 const P      = "#ef3976";
 const GOLD   = "#fbbf24";
-const GRAD   = `linear-gradient(135deg, ${V}, ${P})`;
 const CARD   = "#1a1635";
 const BORDER = "rgba(124,58,237,0.18)";
 const TEXT   = "#f0eaff";
@@ -65,7 +64,7 @@ function StatBox({ icon, label, value, accent }: {
   icon: string; label: string; value: string; accent?: string;
 }) {
   return (
-    <div className="flex flex-col gap-1 rounded-[16px] border p-4"
+    <div className="flex flex-col gap-1 rounded-3xl border p-4"
       style={{ background: accent ? `${accent}0d` : "rgba(255,255,255,0.025)", borderColor: accent ? `${accent}30` : BORDER }}>
       <div className="flex items-center gap-1.5">
         <span className="text-[15px]">{icon}</span>
@@ -91,7 +90,7 @@ export default function OverviewTab({ creator, stats }: OverviewTabProps) {
 
       {/* Bio */}
       {creator?.bio && (
-        <div className="rounded-[16px] border p-4" style={{ background: CARD, borderColor: BORDER }}>
+        <div className="rounded-3xl border p-4" style={{ background: CARD, borderColor: BORDER }}>
           <p className="text-[9px] font-black uppercase tracking-widest mb-2" style={{ color: MUTED }}>Bio</p>
           <p className="text-[13px] leading-relaxed" style={{ color: "rgba(240,234,255,0.75)" }}>{creator.bio}</p>
         </div>
@@ -101,8 +100,8 @@ export default function OverviewTab({ creator, stats }: OverviewTabProps) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatBox icon="👥" label="Subscribers" value={fmt(creator?.subscriberCount)} accent={V} />
         <StatBox icon="📸" label="Posts"        value={fmt(creator?.postCount)} />
-        <StatBox icon="💵" label="Standard"     value={fmtMoney(creator?.standardPrice)} />
-        <StatBox icon="💎" label="VIP Price"    value={creator?.vipPrice != null ? fmtMoney(creator.vipPrice) : "–"} accent={GOLD} />
+        <StatBox icon="🪙" label="Standard (coins)" value={`${Math.round(Number(creator?.standardPrice ?? 0))} coins`} />
+        <StatBox icon="💎" label="VIP (coins)" value={creator?.vipPrice != null ? `${Math.round(Number(creator.vipPrice) * 100)} coins` : "–"} accent={GOLD} />
       </div>
 
       {/* Extended stats — only rendered if present on stats object */}
@@ -122,11 +121,11 @@ export default function OverviewTab({ creator, stats }: OverviewTabProps) {
 
       {/* Empty state if stats query genuinely returned nothing */}
       {!stats && (
-        <div className="flex items-center gap-3 rounded-[16px] border px-4 py-3"
+        <div className="flex items-center gap-3 rounded-3xl border px-4 py-3"
           style={{ background: "rgba(251,191,36,0.06)", borderColor: "rgba(251,191,36,0.2)" }}>
           <span>ℹ️</span>
           <p className="text-[12px]" style={{ color: MUTED }}>
-            Extended analytics aren't available for this creator yet.
+            Extended analytics aren&apos;t available for this creator yet.
           </p>
         </div>
       )}

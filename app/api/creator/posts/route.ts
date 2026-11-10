@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
-import { posts, creators, profiles } from "@/db/schema";
+import { posts, scheduledPosts, creators, profiles } from "@/db/schema";
 import { eq, desc, sql } from "drizzle-orm";
 import { notifySubscribersOfNewPost } from "@/lib/notifications.service";
 
@@ -44,6 +44,7 @@ interface PostBody {
   isLocked?:     boolean;
   ppvPrice?:     number | null;
   status?:       "published" | "draft" | "scheduled";
+  scheduledFor?: Date | string | null;
   // Single media (from your existing upload form)
   mediaUrl?:     string;
   thumbnailUrl?: string | null;
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
     const {
       title, description, isLocked = false,
       ppvPrice, status = "published",
-      mediaUrl, thumbnailUrl, duration, mediaType,
+      mediaUrl, thumbnailUrl, duration, mediaType, scheduledFor,
       mediaItems,
     } = body;
 
@@ -99,6 +100,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Creator profile not found" }, { status: 404 });
     }
 
+    const scheduledDate = scheduledFor ? new Date(scheduledFor) : null;
+    if (
+      status === "scheduled" &&
+      (!scheduledDate || Number.isNaN(scheduledDate.getTime()))
+    ) {
+      return NextResponse.json(
+        { error: "A valid scheduled date is required" },
+        { status: 400 }
+      );
+    }
+
     // Insert post — using your existing schema columns
     const [post] = await db
       .insert(posts)
@@ -113,9 +125,26 @@ export async function POST(req: NextRequest) {
         isLocked,
         ppvPrice:     ppvPrice != null ? String(ppvPrice.toFixed(2)) : null,
         status,
+        scheduledFor: scheduledDate,
         publishedAt:  status === "published" ? new Date() : null,
       })
       .returning();
+
+    if (status === "scheduled") {
+      await db.insert(scheduledPosts).values({
+        creatorId: creator.id,
+        title: title.trim(),
+        description: description?.trim() ?? null,
+        mediaType: cover.mediaType,
+        mediaUrl: cover.mediaUrl,
+        thumbnailUrl: cover.thumbnailUrl ?? null,
+        isLocked,
+        ppvPrice: ppvPrice != null ? String(ppvPrice.toFixed(2)) : null,
+        scheduledFor: scheduledDate!,
+        status: "scheduled",
+        publishedPostId: post.id,
+      });
+    }
 
     // ── Uncomment once postMedia table exists ─────────────────────────────────
     // if (mediaItems && mediaItems.length > 1) {

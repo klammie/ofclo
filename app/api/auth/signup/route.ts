@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { user, profiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { randomUUID } from "crypto";
 
 export async function POST(req: NextRequest) {
   try {
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
     const [newUser] = await db
       .insert(user)
       .values({
+        id: randomUUID(),
         name,
         email,
         emailVerified: false,

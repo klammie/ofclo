@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
-import { posts, creators } from "@/db/schema";
+import { posts, scheduledPosts, creators } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
 export async function POST(
@@ -46,6 +46,11 @@ export async function POST(
         updatedAt: new Date(),
       })
       .where(eq(posts.id, postId));
+
+    await db
+      .update(scheduledPosts)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(eq(scheduledPosts.publishedPostId, postId));
 
     console.log(`[Post] Schedule cancelled: ${postId}`);
 

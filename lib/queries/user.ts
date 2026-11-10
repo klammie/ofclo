@@ -4,12 +4,12 @@
 
 import { db } from "@/db";
 import {
-  user, creators, posts, subscriptions, ppvUnlocks, transactions,
-  tips, profiles, messages,
+  user, creators, posts, subscriptions, ppvUnlocks, ppvPurchases, tips, transactions,
+  profiles, messages, likes, bookmarks,
 } from "@/db/schema";
-import { eq, desc, and, inArray, sql, or, gte, SQL, lte } from "drizzle-orm";
+import { eq, desc, and, inArray, sql, or } from "drizzle-orm";
 import type {
-  PostWithAccess, SubscriptionWithCreator, Transaction, StatItem,
+  PostWithAccess, SubscriptionWithCreator, Transaction,
   CreatorCardData, MessageWithSender,
 } from "@/lib/types";
 
@@ -23,30 +23,49 @@ import type {
  */
 export async function getUserStats(userId: string) {
   // Count active subscriptions
-  const subsCountResult = await db.execute<{ count: number }>(sql`
-    SELECT COUNT(*)::int as count
+  const subsCountResult = await db.all<{ count: number }>(sql`
+    SELECT COUNT(*) as count
     FROM ${subscriptions}
     WHERE user_id = ${userId}
       AND status = 'active'
   `);
 
-  const activeSubsCount = subsCountResult.rows[0]?.count || 0;
+  const activeSubsCount = subsCountResult[0]?.count || 0;
 
   // Calculate total spent (sum of prices)
-  const totalSpentResult = await db.execute<{ total: string }>(sql`
-    SELECT COALESCE(SUM(price_at_subscription::decimal), 0)::text as total
+  const totalSpentResult = await db.all<{ total: number | string }>(sql`
+    SELECT COALESCE(SUM(price_at_subscription), 0) as total
     FROM ${subscriptions}
     WHERE user_id = ${userId}
       AND payment_status = 'completed'
   `);
 
-  const totalSpent = parseFloat(totalSpentResult.rows[0]?.total || "0");
+  const totalSpent = Number(totalSpentResult[0]?.total ?? 0);
+
+  // Count completed PPV post unlocks and message PPV purchases.
+  const contentUnlockedResult = await db.all<{ count: number | string }>(sql`
+    SELECT
+      (SELECT COUNT(*) FROM ${ppvUnlocks}
+       WHERE user_id = ${userId} AND payment_status = 'completed')
+      +
+      (SELECT COUNT(*) FROM ${ppvPurchases}
+       WHERE user_id = ${userId}) as count
+  `);
+  const contentUnlocked = Number(contentUnlockedResult[0]?.count ?? 0);
+
+  const tipsSentResult = await db.all<{ count: number | string }>(sql`
+    SELECT COUNT(*) as count
+    FROM ${tips}
+    WHERE from_user_id = ${userId}
+      AND status = 'completed'
+  `);
+  const tipsSent = Number(tipsSentResult[0]?.count ?? 0);
 
   return [
     { label: "Active Subscriptions", value: String(activeSubsCount) },
     { label: "Total Spent", value: `$${totalSpent.toFixed(2)}` },
-    { label: "Content Unlocked", value: "0" }, // Placeholder
-    { label: "Tips Sent", value: "0" }, // Placeholder
+    { label: "Content Unlocked", value: String(contentUnlocked) },
+    { label: "Tips Sent", value: String(tipsSent) },
   ];
 }
 
@@ -111,7 +130,7 @@ export async function getUserFeed(
     .leftJoin(profiles, eq(user.id, profiles.id))
     .where(and(
       inArray(posts.creatorId, creatorIds),
-      eq(posts.isPublished, true)
+      eq(posts.status, "published")
     ))
     .orderBy(desc(posts.createdAt))
     .limit(pageSize)
@@ -123,7 +142,7 @@ export async function getUserFeed(
     .from(posts)
     .where(and(
       inArray(posts.creatorId, creatorIds),
-      eq(posts.isPublished, true)
+      eq(posts.status, "published")
     ));
 
   // 5. Annotate with access flag
@@ -194,15 +213,16 @@ export async function getUserSubscriptions(
   userId: string
 ): Promise<SubscriptionWithCreator[]> {
   // Use raw SQL for better control and type safety
-  const results = await db.execute<{
+  const results = await db.all<{
   subscription_id: string;
   tier: "standard" | "vip";
   status: string;
   price_at_subscription: string;
-  current_period_end: Date;
-  created_at: Date;
+  current_period_end: number;
+  created_at: number;
   creator_user_id: string;
   creator_name: string;
+  creator_cover_url: string | null;
   creator_username: string | null;
   creator_avatar_url: string | null;
 }>(sql`
@@ -215,6 +235,7 @@ export async function getUserSubscriptions(
     s.created_at,
     u.id as creator_user_id,
     u.name as creator_name,
+    c.cover_image_url as creator_cover_url,
     p.username as creator_username,
     p.avatar_url as creator_avatar_url
   FROM ${subscriptions} s
@@ -229,7 +250,7 @@ export async function getUserSubscriptions(
   let unreadMap = new Map<string, number>();
   
   try {
-    const unreadCounts = await db.execute<{
+    const unreadCounts = await db.all<{
       creator_user_id: string;
       unread_count: number;
     }>(sql`
@@ -240,7 +261,7 @@ export async function getUserSubscriptions(
             WHEN conv.participant1_id = ${userId} THEN conv.unread_count_user1
             ELSE conv.unread_count_user2
           END, 0
-        )::int as unread_count
+        ) as unread_count
       FROM ${subscriptions} s
       JOIN ${creators} c ON s.creator_id = c.id
       LEFT JOIN conversations conv ON (
@@ -253,20 +274,20 @@ export async function getUserSubscriptions(
     `);
 
     unreadMap = new Map(
-      unreadCounts.rows.map(row => [row.creator_user_id, row.unread_count])
+      unreadCounts.map(row => [row.creator_user_id, row.unread_count])
     );
-  } catch (error) {
+  } catch {
     console.log('[getUserSubscriptions] No unread counts available (conversations table may not exist)');
   }
 
   // Map results to SubscriptionWithCreator type
-  return results.rows.map(row => ({
+  return results.map(row => ({
     subscriptionId: row.subscription_id,
     tier: row.tier,
     status: row.status,
-    price: parseFloat(row.price_at_subscription),
-    nextBillingDate: row.current_period_end,
-    subscribedAt: row.created_at,
+    price: Math.round(parseFloat(row.price_at_subscription) * 100),
+    nextBillingDate: new Date(row.current_period_end),
+    subscribedAt: new Date(row.created_at),
     creatorUserId: row.creator_user_id,
     creatorName: row.creator_name,
     creatorUsername: row.creator_username || row.creator_name.toLowerCase().replace(/\s+/g, ''),
@@ -324,13 +345,8 @@ export async function getUserTransactions(
 
 /** Get user's wallet balance */
 export async function getUserWalletBalance(userId: string): Promise<number> {
-  const [profile] = await db
-    .select({ walletBalance: profiles.walletBalance })
-    .from(profiles)
-    .where(eq(profiles.id, userId))
-    .limit(1);
-
-  return Number(profile?.walletBalance ?? 0);
+  // TODO: Implement wallet balance - profiles table doesn't have walletBalance column yet
+  return 0;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -349,7 +365,7 @@ export async function getDiscoverCreators(
   const offset = (page - 1) * limit;
 
   // Get creators with subscription status
-  const results = await db.execute<{
+  const results = await db.all<{
     creator_id: string;
     user_id: string;
     name: string;
@@ -360,15 +376,15 @@ export async function getDiscoverCreators(
     is_verified: boolean;
     subscriber_count: number;
     post_count: number;
-    standard_price: string;
-    vip_price: string;
+    standard_price: number;
+    vip_price: string | number;
     is_subscribed: boolean;
   }>(sql`
     SELECT 
       c.id as creator_id,
       c.user_id,
       u.name,
-      COALESCE(p.username, SPLIT_PART(u.email, '@', 1)) as username,
+      COALESCE(p.username, substr(u.email, 1, instr(u.email, '@') - 1)) as username,
       p.avatar_url,
       p.cover_url,
       p.bio,
@@ -382,7 +398,7 @@ export async function getDiscoverCreators(
         WHERE s.user_id = ${userId}
           AND s.creator_id = c.id
           AND s.status = 'active'
-      ) as is_subscribed
+      ) = 1 as is_subscribed
     FROM ${creators} c
     JOIN ${user} u ON c.user_id = u.id
     LEFT JOIN ${profiles} p ON u.id = p.id
@@ -393,14 +409,14 @@ export async function getDiscoverCreators(
   `);
 
   // Get total count
-  const countResult = await db.execute<{ count: number }>(sql`
-    SELECT COUNT(*)::int as count
+  const countResult = await db.all<{ count: number }>(sql`
+    SELECT COUNT(*) as count
     FROM ${creators} c
     JOIN ${user} u ON c.user_id = u.id
     WHERE u.role = 'creator'
   `);
 
-  const creatorsData = results.rows.map(row => ({
+  const creatorsData = results.map(row => ({
     id: row.creator_id,
     userId: row.user_id,
     name: row.name,
@@ -408,18 +424,18 @@ export async function getDiscoverCreators(
     avatarUrl: row.avatar_url,
     coverImageUrl: row.cover_url,
     bio: row.bio,
-    isVerified: row.is_verified,
+    isVerified: Boolean(row.is_verified),
     subscriberCount: row.subscriber_count,
     postCount: row.post_count,
-    standardPrice: parseFloat(row.standard_price),
-    vipPrice: parseFloat(row.vip_price),
+    standardPrice: Number(row.standard_price),
+    vipPrice: Number(row.vip_price),
     previewImage: null,
-    isSubscribed: row.is_subscribed,
+    isSubscribed: Boolean(row.is_subscribed),
   }));
 
   return {
     creators: creatorsData,
-    total: countResult.rows[0]?.count || 0,
+    total: countResult[0]?.count || 0,
   };
 }
 
@@ -476,7 +492,7 @@ export async function getCreatorProfile(creatorId: string) {
       postCount: sql<number>`
         (SELECT COUNT(*) FROM ${posts}
          WHERE ${posts.creatorId} = ${creators.id}
-           AND ${posts.isPublished} = true)
+           AND ${posts.status} = 'published')
       `.as("post_count"),
     })
     .from(creators)
@@ -504,20 +520,20 @@ export async function getCreatorMediaPosts(
   currentUserId: string | null,
   isSubscribed: boolean
 ) {
-  const mediaPosts = await db.execute<{
+  const mediaPosts = await db.all<{
     id: string;
     title: string | null;
     description: string | null;
     media_type: string;
     media_url: string;
     thumbnail_url: string | null;
-    is_locked: boolean;
+    is_locked: number;
     ppv_price: string | null;
     like_count: number;
     view_count: number;
-    created_at: Date;
-    is_liked: boolean;
-    is_bookmarked: boolean;
+    created_at: number;
+    is_liked: number;
+    is_bookmarked: number;
     duration: number | null; // Video duration in seconds
   }>(sql`
     SELECT 
@@ -550,20 +566,20 @@ export async function getCreatorMediaPosts(
     ORDER BY p.created_at DESC
   `);
 
-  return mediaPosts.rows.map(row => ({
+  return mediaPosts.map(row => ({
     id: row.id,
     title: row.title,
     description: row.description,
     mediaType: row.media_type,
     mediaUrl: row.media_url,
     thumbnailUrl: row.thumbnail_url,
-    isLocked: row.is_locked,
+    isLocked: Boolean(row.is_locked),
     ppvPrice: row.ppv_price ? parseFloat(row.ppv_price) : null,
     likeCount: row.like_count,
     viewCount: row.view_count,
-    createdAt: row.created_at,
-    isLiked: row.is_liked,
-    isBookmarked: row.is_bookmarked,
+    createdAt: new Date(row.created_at),
+    isLiked: Boolean(row.is_liked),
+    isBookmarked: Boolean(row.is_bookmarked),
     duration: row.duration,
   }));
 }
@@ -575,18 +591,18 @@ export async function getCreatorMediaPosts(
 /** Get user's DM conversations */
 export async function getUserConversations(userId: string) {
   // Get unique user IDs the user has messaged with
-  const conversationUsers = await db.execute<{ userId: string }>(sql`
+  const conversationUsers = await db.all<{ userId: string }>(sql`
     SELECT DISTINCT
       CASE 
         WHEN ${messages.fromUserId} = ${userId} THEN ${messages.toUserId}
         ELSE ${messages.fromUserId}
-      END as user_id
+      END as "userId"
     FROM ${messages}
     WHERE ${messages.fromUserId} = ${userId}
        OR ${messages.toUserId} = ${userId}
   `);
 
-  const userIds = conversationUsers.rows.map(r => r.userId);
+  const userIds = conversationUsers.map(r => r.userId);
   if (userIds.length === 0) return [];
 
   // Get user details + last message

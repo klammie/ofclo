@@ -6,10 +6,44 @@
 // reference BetterAuth's user.id as a foreign key.
 
 import {
-  pgTable, pgEnum, text, integer, boolean,
-  timestamp, decimal, date, uuid, index, serial, uniqueIndex,
-} from "drizzle-orm/pg-core";
+  sqliteTable as pgTable, text, integer, index, uniqueIndex, customType,
+} from "drizzle-orm/sqlite-core";
 import { relations } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+
+const pgEnum = <const T extends readonly [string, ...string[]]>(
+  _name: string,
+  values: T,
+) => Object.assign(
+  (columnName: string) => text(columnName, { enum: values }),
+  { enumValues: values },
+);
+
+const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" });
+const boolean = (name: string) => integer(name, { mode: "boolean" });
+const uuid = (name: string) => Object.assign(text(name).$type<string>(), {
+  defaultRandom: () => text(name).$type<string>().$defaultFn(() => randomUUID()),
+});
+const serial = (name: string) => integer(name);
+
+const decimalColumn = customType<{
+  data: string;
+  driverData: string | number;
+  config: { precision: number; scale: number };
+}>({
+  dataType: (config) => config ? `numeric(${config.precision}, ${config.scale})` : "numeric",
+  fromDriver: (value) => String(value),
+  toDriver: (value) => value,
+});
+const decimal = (name: string, config: { precision: number; scale: number }) =>
+  decimalColumn(name, config);
+
+const dateColumn = customType<{ data: Date; driverData: string }>({
+  dataType: () => "text",
+  fromDriver: (value) => new Date(`${value}T00:00:00.000Z`),
+  toDriver: (value) => value.toISOString().slice(0, 10),
+});
+const date = (name: string) => dateColumn(name);
 
 // ── BetterAuth core tables (required by drizzle adapter) ─────────────────────
 // These are the exact column names BetterAuth expects.
@@ -22,6 +56,7 @@ export const user = pgTable("user", {
   password: text("password"),
   emailVerified: boolean("email_verified").notNull().default(false),
   image:         text("image"),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
   // ── BetterAuth admin plugin adds this column ──────────────────────────────
   role:          text("role").default("user"),   // "admin" | "agency" | "creator" | "user"
@@ -70,12 +105,23 @@ export const verification = pgTable("verification", {
   updatedAt:  timestamp("updated_at").defaultNow(),
 });
 
+export const twoFactor = pgTable("two_factor", {
+  id:          text("id").primaryKey(),
+  secret:      text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  userId:      text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+}, t => ({
+  secretIdx: index("two_factor_secret_idx").on(t.secret),
+  userIdIdx: index("two_factor_user_id_idx").on(t.userId),
+}));
+
 // ── App-level enums ───────────────────────────────────────────────────────────
 export const contentTypeEnum      = pgEnum("content_type",      ["image","video","audio","text"]);
 export const subTierEnum          = pgEnum("sub_tier",          ["standard","vip"]);
 export const subStatusEnum        = pgEnum("sub_status",        ["active","cancelled","expired","paused"]);
 export const payoutStatusEnum     = pgEnum("payout_status",     ["pending","processing","sent","failed"]);
 export const creatorStatusEnum    = pgEnum("creator_status",    ["pending","active","suspended","banned", "rejected"]);
+export const creatorRarityEnum    = pgEnum("creator_rarity",    ["common","rare","epic","legendary"]);
 export const reportStatusEnum     = pgEnum("report_status",     ["pending","under_review","resolved","dismissed"]);
 export const reportTypeEnum       = pgEnum("report_type",       ["explicit_content","spam","underage_concern","copyright","harassment","other"]);
 export const transactionTypeEnum  = pgEnum("transaction_type",  ["subscription","ppv","tip","payout","refund"]);
@@ -141,6 +187,7 @@ export const creators = pgTable("creators", {
   coverImageUrl:   text("cover_image_url"),
   standardPrice: integer("standard_price").notNull().default(999),
   vipPrice:        decimal("vip_price",       { precision: 10, scale: 2 }).notNull().default("24.99"),
+  rarity:          creatorRarityEnum("rarity").notNull().default("common"),
   isVerified:      boolean("is_verified").notNull().default(false),
   status:          creatorStatusEnum("status").notNull().default("pending"),
   totalEarnings:   decimal("total_earnings",  { precision: 12, scale: 2 }).notNull().default("0.00"),
@@ -236,7 +283,7 @@ export const comments = pgTable("comments", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => ({
   // Remove the unique index on postId
-  createdIdx: index("comments_created_idx").on(t.createdAt.desc()),
+  createdIdx: index("comments_created_idx").on(t.createdAt),
 }));
 
 
@@ -519,10 +566,16 @@ export const ppvPurchases = pgTable("ppv_purchases", {
   messageId:   uuid("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
   userId:      text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   pricePaid:   decimal("price_paid", { precision: 10, scale: 2 }).notNull(),
+  giftItemId:  text("gift_item_id"),
+  giftName:    text("gift_name"),
+  giftIcon:    text("gift_icon"),
+  giftRarity:  text("gift_rarity"),
+  liked:       boolean("liked").notNull().default(false),
   purchasedAt: timestamp("purchased_at").notNull().defaultNow(),
 }, t => ({
   messageIdx: index("ppv_purchases_message_idx").on(t.messageId),
   userIdx:    index("ppv_purchases_user_idx").on(t.userId),
+  messageUserUnique: uniqueIndex("ppv_purchases_message_user_unique").on(t.messageId, t.userId),
 }));
 
 export type PPVPurchase = typeof ppvPurchases.$inferSelect;
@@ -555,6 +608,10 @@ export const conversations = pgTable("conversations", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, t => ({
   participantsIdx: index("conv_participants_idx").on(t.participant1Id, t.participant2Id),
+  participantsUniqueIdx: uniqueIndex("conversations_participants_unique_idx").on(
+    t.participant1Id,
+    t.participant2Id,
+  ),
 }));
 
 
@@ -1362,8 +1419,8 @@ export const fanPassSeasons = pgTable("fan_pass_seasons", {
   status: seasonStatusEnum("status").notNull().default("draft"),
   startDate: timestamp("start_date").notNull(),
   endDate: timestamp("end_date").notNull(),
-  vipPriceCents: integer("vip_price_cents").notNull().default(999),
-  vipPriceCoins: integer("vip_price_coins").notNull().default(5000),
+  vipPriceCents: integer("vip_price_cents").notNull().default(1499),
+  vipPriceCoins: integer("vip_price_coins").notNull().default(1499),
   maxLevel: integer("max_level").notNull().default(100),
   xpPerLevel: integer("xp_per_level").notNull().default(200),
   // Agency / creator ownership
@@ -1432,10 +1489,18 @@ export type PassRewardTrackRow = typeof passRewardTrack.$inferSelect;
 export type UserPassRewardClaim = typeof userPassRewardClaims.$inferSelect;
  
 
-/**
- * Add these tables to your existing db/schema.ts
- * Run: npx drizzle-kit push
- */
+// db/schema.ts - Add this to your existing schema
+export const aiSettings = pgTable("ai_settings", {
+  id:            uuid("id").defaultRandom().primaryKey(),
+  creatorUserId: text("creator_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  mode:          text("mode", { enum: ["manual", "auto"] }).notNull().default("manual"),
+  ppvOfferedAt:  timestamp("ppv_offered_at"), // Track last PPV offer time
+  ppvOfferCount: integer("ppv_offer_count").notNull().default(0),
+  createdAt:     timestamp("created_at").notNull().defaultNow(),
+  updatedAt:     timestamp("updated_at").notNull().defaultNow(),
+}, t => ({
+  creatorIdx: uniqueIndex("ai_settings_creator_idx").on(t.creatorUserId),
+}));
 
 
 // ── Task type enum ─────────────────────────────────────────────────────────────
@@ -1464,8 +1529,8 @@ export const seasonTasks = pgTable("season_tasks", {
   tierIdx:   index("season_tasks_tier_idx").on(t.tier),
 }));
 
-// ── Weekly Task Assignments (randomized per user per week) ────────────────────
-// One row per user per week. Stores which tasks were picked.
+// ── Daily Task Assignments ────────────────────────────────────────────────────
+// One row per user per day. Legacy week* columns store the UTC day boundaries.
 
 export const userWeeklyTasks = pgTable("user_weekly_tasks", {
   id:            serial("id").primaryKey(),
@@ -1473,11 +1538,11 @@ export const userWeeklyTasks = pgTable("user_weekly_tasks", {
   seasonId:      integer("season_id").notNull(),
   weekStartDate: timestamp("week_start_date").notNull(),
   weekEndDate:   timestamp("week_end_date").notNull(),
-  // The two randomly assigned task IDs (JSON array: [freeTaskId, premiumTaskId])
+  // Up to three randomly assigned task IDs.
   assignedTaskIds: text("assigned_task_ids").notNull().default("[]"),
   // Completion state (JSON: { taskId: completedAt ISO | null })
   completionState: text("completion_state").notNull().default("{}"),
-  // Streak task progress (always task 3)
+  // Legacy streak progress fields.
   streakProgress:  integer("streak_progress").notNull().default(0),
   streakCompleted: boolean("streak_completed").notNull().default(false),
   createdAt:       timestamp("created_at").defaultNow().notNull(),
@@ -1549,6 +1614,16 @@ export const questActionEnum = pgEnum("quest_action_type", [
   "login",
   "bookmark_post",
   "share_post",
+  "send_message",
+  "open_mystery_box",
+  "shop_purchase",
+  "view_profile",
+  "tip_creator",
+  "purchase_ppv",
+  "purchase_gift",
+  "refer_friend",
+  "vote_poll",
+  "unlock_request",
 ]);
  
 // ─── Status XP source — where did this XP come from, for auditing/analytics ──
@@ -1559,6 +1634,9 @@ export const xpSourceEnum = pgEnum("xp_source", [
   "milestone",
   "gift_sent",
   "subscription",
+  "ppv_purchase",
+  "shop_purchase",
+  "message_sent",
   "admin_grant",
 ]);
  
@@ -1586,7 +1664,18 @@ export const userQuestProgress = pgTable("user_quest_progress", {
     .on(t.userId, t.taskId, t.resetKey),
   userSeasonIdx: index("quest_progress_user_season_idx").on(t.userId, t.seasonId),
 }));
- 
+
+export const userQuestPostViews = pgTable("user_quest_post_views", {
+  id:        serial("id").primaryKey(),
+  userId:    text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  postId:    uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+  resetKey:  text("reset_key").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  uniqueUserPostDay: uniqueIndex("quest_post_views_user_post_day_idx")
+    .on(t.userId, t.postId, t.resetKey),
+}));
+
 // ─── Status XP Log ──────────────────────────────────────────────────────────────
 // Every XP-earning event writes a row here. The user's total statusXp
 // (used for Explorer/Supporter/Fanatic/Presidential tier) is the SUM of all
@@ -1633,5 +1722,3 @@ export type UserQuestProgressRow   = typeof userQuestProgress.$inferSelect;
 export type StatusXpLogRow         = typeof statusXpLog.$inferSelect;
 export type FeaturedRewardMediaRow = typeof featuredCreatorRewardMedia.$inferSelect;
 export type FanPassVipMemberRow    = typeof fanPassVipMembers.$inferSelect;
-
-

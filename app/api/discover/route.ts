@@ -30,11 +30,10 @@ import {
   and,
   ne,
   or,
-  ilike,
+  like,
   inArray,
   desc,
   asc,
-  sql,
 } from "drizzle-orm";
 
 // ─── Rarity from subscriber count ─────────────────────────────────────────────
@@ -105,8 +104,8 @@ export async function GET(req: NextRequest) {
           // Search filter across name and username
           search
             ? or(
-                ilike(user.name,      `%${search}%`),
-                ilike(profiles.username, `%${search}%`),
+                like(user.name, `%${search}%`),
+                like(profiles.username, `%${search}%`),
               )
             : undefined,
         )
@@ -128,7 +127,6 @@ export async function GET(req: NextRequest) {
     // creatorId is the uuid PK — use it for post/subscription joins
     const creatorUuids = creatorsRaw.map((c) => c.creatorId);
     // userId is the text FK — use it for subscription userId check
-    const userIds      = creatorsRaw.map((c) => c.userId);
 
     // ── Step 2: Which creators does the current user subscribe to? ─────────────
     //

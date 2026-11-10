@@ -5,6 +5,7 @@ import { user } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { auth } from "@/lib/auth"; // Your Better Auth instance
+import { recordQuestAction } from "@/lib/quest-progress.service";
 
 export async function POST(req: NextRequest) {
   try {
@@ -57,6 +58,7 @@ export async function POST(req: NextRequest) {
       },
       headers: req.headers,
     });
+    await recordQuestAction(existingUser.id, "login");
 
     console.log(`[Login] User logged in: ${email}`);
 

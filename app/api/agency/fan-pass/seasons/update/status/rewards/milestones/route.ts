@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { upsertMilestone, deleteMilestone } from "@/lib/agency-fanpass.service";
+import { upsertMilestone } from "@/lib/agency-fanpass.service";
 
 async function getAgencyId(userId: string) { return userId; }
 

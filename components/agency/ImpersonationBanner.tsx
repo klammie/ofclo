@@ -27,9 +27,13 @@ const GOLD = "#fbbf24";
 interface ImpersonationBannerProps {
   /** Display name of the creator being impersonated — shown in the banner */
   creatorName?: string;
+  /** Display name of the current user (being impersonated) */
+  currentUserName?: string;
+  /** Display name of the original agency user */
+  originalUserName?: string;
 }
 
-export function ImpersonationBanner({ creatorName }: ImpersonationBannerProps) {
+export function ImpersonationBanner({ creatorName, currentUserName, originalUserName }: ImpersonationBannerProps) {
   const router = useRouter();
   const [stopping, setStopping] = useState(false);
 
@@ -47,6 +51,8 @@ export function ImpersonationBanner({ creatorName }: ImpersonationBannerProps) {
     }
   }
 
+  const displayName = currentUserName || creatorName;
+
   return (
     <div
       className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-[12px] font-bold"
@@ -59,9 +65,14 @@ export function ImpersonationBanner({ creatorName }: ImpersonationBannerProps) {
       <div className="flex items-center gap-2">
         <span className="text-[15px]">👁️</span>
         <span style={{ color: GOLD }}>
-          Impersonating{creatorName ? ` — acting as ` : ""}
-          {creatorName && (
-            <span className="font-black" style={{ color: "#fff" }}>{creatorName}</span>
+          Impersonating{displayName ? ` — acting as ` : ""}
+          {displayName && (
+            <span className="font-black" style={{ color: "#fff" }}>{displayName}</span>
+          )}
+          {originalUserName && (
+            <span className="text-[10px] font-medium text-zinc-400 ml-1">
+              (from {originalUserName})
+            </span>
           )}
         </span>
         <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
@@ -73,7 +84,7 @@ export function ImpersonationBanner({ creatorName }: ImpersonationBannerProps) {
       <button
         onClick={handleStop}
         disabled={stopping}
-        className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-black transition-all hover:opacity-90 active:scale-[0.97] flex-shrink-0"
+        className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-black transition-all hover:opacity-90 active:scale-[0.97] shrink-0"
         style={{
           background: stopping ? "rgba(239,57,118,0.2)" : P,
           color:      "#fff",

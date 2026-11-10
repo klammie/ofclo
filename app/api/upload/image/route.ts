@@ -5,6 +5,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { uploadBuffer } from "@/lib/azure";
 import { processImage, generateThumbnail } from "@/lib/utils/media-processing";
+import { db } from "@/db";
+import { agencies, agencyCreators, creators, profiles } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import {
   validateImageFile,
   generateBlobName,
@@ -14,7 +18,7 @@ import {
 export const runtime = "nodejs"; // Required for Sharp
 
 export async function POST(req: NextRequest) {
-  const { session, error } = await assertRole(req, "creator", "user");
+  const { session, error } = await assertRole(req, "admin", "creator", "agency");
   if (error) return error;
 
   try {
@@ -22,6 +26,7 @@ export async function POST(req: NextRequest) {
     const file = formData.get("file") as File | null;
     const container = formData.get("container") as string | null;
     const generateThumb = formData.get("generateThumbnail") === "true";
+    const creatorId = formData.get("creatorId");
 
     if (!file) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
@@ -32,6 +37,40 @@ export async function POST(req: NextRequest) {
         { error: "Invalid container" },
         { status: 400 }
       );
+    }
+
+    let targetProfile: { id: string; username: string } | null = null;
+    if (creatorId !== null) {
+      if (
+        typeof creatorId !== "string" ||
+        !creatorId ||
+        container !== "avatars" ||
+        session!.user.role !== "agency"
+      ) {
+        return NextResponse.json({ error: "Invalid creator avatar request" }, { status: 400 });
+      }
+
+      const [managedCreator] = await db
+        .select({ id: profiles.id, username: profiles.username })
+        .from(agencyCreators)
+        .innerJoin(agencies, eq(agencies.id, agencyCreators.agencyId))
+        .innerJoin(creators, eq(creators.id, agencyCreators.creatorId))
+        .innerJoin(profiles, eq(profiles.id, creators.userId))
+        .where(
+          and(
+            eq(agencies.userId, session!.user.id),
+            eq(agencyCreators.creatorId, creatorId)
+          )
+        )
+        .limit(1);
+
+      if (!managedCreator) {
+        return NextResponse.json(
+          { error: "Creator not found or not managed by your agency" },
+          { status: 404 }
+        );
+      }
+      targetProfile = managedCreator;
     }
 
     // Validate file
@@ -91,6 +130,14 @@ export async function POST(req: NextRequest) {
         thumbType,
         { userId: session!.user.id, parentBlob: mainBlobName }
       );
+    }
+
+    if (targetProfile) {
+      await db
+        .update(profiles)
+        .set({ avatarUrl: mainUrl, updatedAt: new Date() })
+        .where(eq(profiles.id, targetProfile.id));
+      revalidatePath(`/${targetProfile.username}`);
     }
 
     return NextResponse.json({

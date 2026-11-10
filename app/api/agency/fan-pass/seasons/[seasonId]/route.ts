@@ -77,10 +77,18 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }
 
     // Field update
-    const ALLOWED = new Set(["name","description","startDate","endDate","vipPriceCents","vipPriceCoins","maxLevel","xpPerLevel"]);
+    const ALLOWED = new Set(["name","description","startDate","endDate","maxLevel","xpPerLevel"]);
     const updates: Record<string, any> = { updatedAt: new Date() };
     for (const [k, v] of Object.entries(body)) {
-      if (ALLOWED.has(k)) updates[k] = v;
+      if (ALLOWED.has(k)) {
+        if ((k === "startDate" || k === "endDate") && typeof v === "string") {
+          updates[k] = k === "endDate" && /^\d{4}-\d{2}-\d{2}$/.test(v)
+            ? new Date(`${v}T23:59:59.999Z`)
+            : new Date(v);
+        } else {
+          updates[k] = v;
+        }
+      }
     }
     const [season] = await db
       .update(fanPassSeasons)

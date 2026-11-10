@@ -15,6 +15,8 @@ export async function POST(req: NextRequest) {
     const statusMap: Record<string, number> = {
       INSUFFICIENT_FUNDS: 402,
       INVALID_AMOUNT: 400,
+      CRYPTO_BELOW_MINIMUM: 400,
+      UNSUPPORTED_PAYMENT_METHOD: 400,
     };
     return NextResponse.json({ error: e.message }, { status: statusMap[e.message] ?? 500 });
   }

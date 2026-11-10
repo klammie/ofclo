@@ -8,15 +8,18 @@ import {
   fanPassSeasons,
   passRewardTrack,
   userCoinBalance,
+  userPassRewardClaims,
+  userLoginStreak,
 } from "@/db/schema";
-import { eq, and, gte, lte, sql, inArray, desc } from "drizzle-orm";
+import { eq, and, sql, inArray, isNull, isNotNull } from "drizzle-orm";
 import type {
-  WeeklyTaskBundle,
+  DailyTaskBundle,
   AssignedTask,
   RewardWindow,
   WindowedReward,
-  UserSeasonProgress as UserSeasonProgressType,
 } from "@/lib/types";
+import { applyXpBooster, grantCoinsWithBooster } from "@/lib/shop-boosters.service";
+import { getUserIsFanPassVip } from "@/lib/fanpass-vip-status.service";
 
 // ─── Week boundaries (Mon 00:00 UTC → Sun 23:59 UTC) ─────────────────────────
 
@@ -29,6 +32,14 @@ function getWeekBounds(date = new Date()): { start: Date; end: Date } {
   start.setUTCHours(0, 0, 0, 0);
   const end = new Date(start);
   end.setUTCDate(start.getUTCDate() + 6);
+  end.setUTCHours(23, 59, 59, 999);
+  return { start, end };
+}
+
+function getDayBounds(date = new Date()): { start: Date; end: Date } {
+  const start = new Date(date);
+  start.setUTCHours(0, 0, 0, 0);
+  const end = new Date(start);
   end.setUTCHours(23, 59, 59, 999);
   return { start, end };
 }
@@ -55,28 +66,20 @@ export async function getActiveSeason() {
   });
 }
 
-// ─── Get weekly task bundle for a user ───────────────────────────────────────
-//
-// Logic:
-// 1. Check if user already has tasks assigned for this week → return them
-// 2. Otherwise: pick 1 random free task + 1 random premium task, add the streak default
-// 3. Premium users see all 3; free users see the free task + streak (premium task greyed out)
+// ─── Get a user's daily task bundle ──────────────────────────────────────────
+export async function getDailyTasks(userId: string, seasonId: number, isVip: boolean): Promise<DailyTaskBundle> {
+  const { start: dayStart, end: dayEnd } = getDayBounds();
 
-export async function getWeeklyTasks(userId: string, seasonId: number, isVip: boolean): Promise<WeeklyTaskBundle> {
-  const { start: weekStart, end: weekEnd } = getWeekBounds();
-
-  // Check existing assignment for this week
+  // Keep the daily selection stable across requests and devices.
   let assignment = await db.query.userWeeklyTasks.findFirst({
     where: and(
       eq(userWeeklyTasks.userId, userId),
       eq(userWeeklyTasks.seasonId, seasonId),
-      eq(userWeeklyTasks.weekStartDate, weekStart),
+      eq(userWeeklyTasks.weekStartDate, dayStart),
     ),
   });
 
-  // If no assignment yet, create one
   if (!assignment) {
-    // Fetch all active weekly tasks for this season
     const allTasks = await db.query.seasonTasks.findMany({
       where: and(
         eq(seasonTasks.seasonId, seasonId),
@@ -85,124 +88,97 @@ export async function getWeeklyTasks(userId: string, seasonId: number, isVip: bo
       ),
     });
 
-    const freeTasks    = allTasks.filter((t) => t.tier === "free");
-    const premiumTasks = allTasks.filter((t) => t.tier === "premium");
-
-    // Fisher-Yates pick 1 from each pool
-    const pickRandom = <T>(arr: T[]): T | null =>
-      arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
-
-    const pickedFree    = pickRandom(freeTasks);
-    const pickedPremium = pickRandom(premiumTasks) ?? pickRandom(freeTasks); // fallback if no premium tasks
-
-    const assignedIds = [pickedFree?.id, pickedPremium?.id].filter(Boolean) as number[];
+    const shuffledTasks = [...allTasks];
+    for (let i = shuffledTasks.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffledTasks[i], shuffledTasks[j]] = [shuffledTasks[j], shuffledTasks[i]];
+    }
+    const assignedIds = shuffledTasks.slice(0, 3).map((task) => task.id);
 
     const [created] = await db.insert(userWeeklyTasks).values({
       userId,
       seasonId,
-      weekStartDate:   weekStart,
-      weekEndDate:     weekEnd,
+      weekStartDate:   dayStart,
+      weekEndDate:     dayEnd,
       assignedTaskIds: JSON.stringify(assignedIds),
       completionState: JSON.stringify({}),
-    }).returning();
-    assignment = created;
+    }).onConflictDoNothing().returning();
+
+    assignment = created ?? await db.query.userWeeklyTasks.findFirst({
+      where: and(
+        eq(userWeeklyTasks.userId, userId),
+        eq(userWeeklyTasks.seasonId, seasonId),
+        eq(userWeeklyTasks.weekStartDate, dayStart),
+      ),
+    });
+    if (!assignment) throw new Error("Unable to create daily task assignment");
   }
 
-  // Fetch the assigned tasks
   const assignedIds: number[] = JSON.parse(assignment.assignedTaskIds);
   const completionState: Record<string, string | null> = JSON.parse(assignment.completionState);
 
   const taskRows = assignedIds.length > 0
     ? await db.query.seasonTasks.findMany({ where: inArray(seasonTasks.id, assignedIds) })
     : [];
-
-  // Fetch the streak task (always task 3 — type="streak")
-  const streakTask = await db.query.seasonTasks.findFirst({
-    where: and(eq(seasonTasks.seasonId, seasonId), eq(seasonTasks.type, "streak"), eq(seasonTasks.isActive, true)),
-  });
-
-  const tasks: AssignedTask[] = [];
-
-  // Task 1: free weekly task
-  const freeTask = taskRows.find((t) => t.tier === "free");
-  if (freeTask) {
-    tasks.push({
-      id:            freeTask.id,
-      taskId:        freeTask.id,
-      title:         freeTask.title,
-      description:   freeTask.description,
-      icon:          freeTask.icon,
-      xpReward:      freeTask.xpReward,
-      coinReward:    freeTask.coinReward,
-      tier:          "free",
-      type:          "weekly",
-      isCompleted:   !!completionState[String(freeTask.id)],
-      completedAt:   completionState[String(freeTask.id)] ?? null,
-      isDefault:     false,
-      progress:      completionState[String(freeTask.id)] ? 100 : 0,
-      progressLabel: completionState[String(freeTask.id)] ? "Done!" : "0%",
-    });
-  }
-
-  // Task 2: premium weekly task (visible to all, completable only by VIP)
-  const premiumTask = taskRows.find((t) => t.tier === "premium");
-  if (premiumTask) {
-    tasks.push({
-      id:            premiumTask.id,
-      taskId:        premiumTask.id,
-      title:         premiumTask.title,
-      description:   premiumTask.description,
-      icon:          premiumTask.icon,
-      xpReward:      premiumTask.xpReward,
-      coinReward:    premiumTask.coinReward,
-      tier:          "premium",
-      type:          "weekly",
-      isCompleted:   isVip ? !!completionState[String(premiumTask.id)] : false,
-      completedAt:   isVip ? (completionState[String(premiumTask.id)] ?? null) : null,
-      isDefault:     false,
-      progress:      isVip && completionState[String(premiumTask.id)] ? 100 : 0,
-      progressLabel: isVip ? (completionState[String(premiumTask.id)] ? "Done!" : "0%") : "VIP Only",
-    });
-  }
-
-  // Task 3: 7-day login streak (always shown, free + premium)
-  const streakProgress = assignment.streakProgress ?? 0;
-  tasks.push({
-    id:            streakTask?.id ?? -1,
-    taskId:        streakTask?.id ?? -1,
-    title:         "7-Day Login Streak",
-    description:   "Log in every day for 7 days straight to earn bonus XP",
-    icon:          "🔥",
-    xpReward:      streakTask?.xpReward ?? 200,
-    coinReward:    streakTask?.coinReward ?? 100,
-    tier:          "free",
-    type:          "streak",
-    isCompleted:   assignment.streakCompleted,
-    completedAt:   assignment.streakCompleted ? assignment.updatedAt.toISOString() : null,
-    isDefault:     true,
-    progress:      Math.round((streakProgress / 7) * 100),
-    progressLabel: `${streakProgress}/7 days`,
+  const taskById = new Map(taskRows.map((task) => [task.id, task]));
+  const tasks: AssignedTask[] = assignedIds.flatMap((id) => {
+    const task = taskById.get(id);
+    if (!task) return [];
+    const completedAt = completionState[String(task.id)] ?? null;
+    const isLocked = task.tier === "premium" && !isVip;
+    return [{
+      id: task.id,
+      taskId: task.id,
+      title: task.title,
+      description: task.description,
+      icon: task.icon,
+      xpReward: task.xpReward,
+      coinReward: task.coinReward,
+      tier: task.tier,
+      type: task.type,
+      isCompleted: !isLocked && !!completedAt,
+      completedAt: isLocked ? null : completedAt,
+      isDefault: false,
+      progress: !isLocked && completedAt ? 100 : 0,
+      progressLabel: isLocked ? "VIP Only" : completedAt ? "Done!" : "0%",
+    }];
   });
 
   return {
     tasks,
-    weekStartDate: weekStart.toISOString(),
-    weekEndDate:   weekEnd.toISOString(),
+    dayStartDate: dayStart.toISOString(),
+    dayEndDate:   dayEnd.toISOString(),
   };
 }
 
 // ─── Complete a task ──────────────────────────────────────────────────────────
 
 export async function completeTask(userId: string, seasonId: number, taskId: number): Promise<{ xpGained: number; coinGained: number }> {
-  const { start: weekStart } = getWeekBounds();
+  const { start: dayStart } = getDayBounds();
   const assignment = await db.query.userWeeklyTasks.findFirst({
     where: and(
       eq(userWeeklyTasks.userId, userId),
       eq(userWeeklyTasks.seasonId, seasonId),
-      eq(userWeeklyTasks.weekStartDate, weekStart),
+      eq(userWeeklyTasks.weekStartDate, dayStart),
     ),
   });
   if (!assignment) throw new Error("NO_ASSIGNMENT");
+
+  const assignedIds: number[] = JSON.parse(assignment.assignedTaskIds);
+  if (!assignedIds.includes(taskId)) throw new Error("TASK_NOT_ASSIGNED");
+
+  const task = await db.query.seasonTasks.findFirst({
+    where: and(
+      eq(seasonTasks.id, taskId),
+      eq(seasonTasks.seasonId, seasonId),
+      eq(seasonTasks.isActive, true),
+    ),
+  });
+  if (!task) throw new Error("TASK_NOT_FOUND");
+  if (task.tier === "premium") {
+    const progress = await getOrCreateSeasonProgress(userId, seasonId);
+    if (!progress.isVip) throw new Error("VIP_ONLY");
+  }
 
   const completionState: Record<string, string | null> = JSON.parse(assignment.completionState);
   if (completionState[String(taskId)]) throw new Error("ALREADY_COMPLETED");
@@ -214,36 +190,31 @@ export async function completeTask(userId: string, seasonId: number, taskId: num
     .where(eq(userWeeklyTasks.id, assignment.id));
 
   // Get task details for XP/coin reward
-  const task = await db.query.seasonTasks.findFirst({ where: eq(seasonTasks.id, taskId) });
-  const xp   = task?.xpReward  ?? 50;
-  const coin = task?.coinReward ?? 0;
+  const xp   = task.xpReward;
+  const coin = task.coinReward;
 
   // Award XP
-  await awardXp(userId, seasonId, xp);
+  const xpResult = await awardXp(userId, seasonId, xp);
 
   // Award coins
   if (coin > 0) {
-    await db.update(userCoinBalance)
-      .set({
-        balance:       sql`${userCoinBalance.balance} + ${coin}`,
-        lifetimeEarned: sql`${userCoinBalance.lifetimeEarned} + ${coin}`,
-        updatedAt:     new Date(),
-      })
-      .where(eq(userCoinBalance.userId, userId));
+    await grantCoinsWithBooster(userId, coin);
   }
 
-  return { xpGained: xp, coinGained: coin };
+  return { xpGained: xpResult.xpAwarded, coinGained: coin };
 }
 
 // ─── Award XP + level up ──────────────────────────────────────────────────────
 
-export async function awardXp(userId: string, seasonId: number, xp: number): Promise<{ newLevel: number; leveledUp: boolean }> {
+export async function awardXp(userId: string, seasonId: number, xp: number): Promise<{ newLevel: number; leveledUp: boolean; xpAwarded: number }> {
   const progress = await getOrCreateSeasonProgress(userId, seasonId);
   const season   = await db.query.fanPassSeasons.findFirst({ where: eq(fanPassSeasons.id, seasonId) });
   const xpPerLevel = season?.xpPerLevel ?? 200;
   const maxLevel   = season?.maxLevel   ?? 100;
 
-  const newTotalXp = progress.totalXp + xp;
+  const isVip = await getUserIsFanPassVip(userId, seasonId);
+  const xpAwarded = await applyXpBooster(userId, xp * (isVip ? 2 : 1));
+  const newTotalXp = progress.totalXp + xpAwarded;
   const newLevel   = Math.min(Math.floor(newTotalXp / xpPerLevel) + 1, maxLevel);
   const leveledUp  = newLevel > progress.level;
 
@@ -251,7 +222,17 @@ export async function awardXp(userId: string, seasonId: number, xp: number): Pro
     .set({ totalXp: newTotalXp, level: newLevel, updatedAt: new Date() })
     .where(and(eq(userSeasonProgress.userId, userId), eq(userSeasonProgress.seasonId, seasonId)));
 
-  return { newLevel, leveledUp };
+  await db.insert(userLoginStreak)
+    .values({ userId, seasonId, totalXpEarned: xpAwarded, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: [userLoginStreak.userId, userLoginStreak.seasonId],
+      set: {
+        totalXpEarned: sql`${userLoginStreak.totalXpEarned} + ${xpAwarded}`,
+        updatedAt: new Date(),
+      },
+    });
+
+  return { newLevel, leveledUp, xpAwarded };
 }
 
 // ─── Get windowed reward track ────────────────────────────────────────────────
@@ -264,7 +245,7 @@ export async function getRewardWindow(userId: string, seasonId: number): Promise
   const currentLevel = progress.level;
 
   // Fetch levels: [currentLevel-2 … currentLevel+2]
-  const minLevel = Math.max(1, currentLevel - 2);
+  const minLevel = Math.max(2, currentLevel - 2);
   const maxLevel = currentLevel + 2;
 
   const allRewards = await db.query.passRewardTrack.findMany({
@@ -278,10 +259,18 @@ export async function getRewardWindow(userId: string, seasonId: number): Promise
   const windowRewards = allRewards.filter((r) => r.level >= minLevel && r.level <= maxLevel);
 
   // Get claimed reward IDs
-  const claimed = await db.query.rewardClaims.findMany({
-    where: and(eq(rewardClaims.userId, userId), eq(rewardClaims.seasonId, seasonId)),
-  });
-  const claimedIds = new Set(claimed.map((c) => c.rewardId));
+  const [claimed, legacyClaims] = await Promise.all([
+    db.query.rewardClaims.findMany({
+      where: and(eq(rewardClaims.userId, userId), eq(rewardClaims.seasonId, seasonId)),
+    }),
+    db.query.userPassRewardClaims.findMany({
+      where: and(
+        eq(userPassRewardClaims.userId, userId),
+        eq(userPassRewardClaims.seasonId, seasonId),
+      ),
+    }),
+  ]);
+  const claimedIds = new Set([...claimed, ...legacyClaims].map((claim) => claim.rewardId));
 
   // XP within current level
   const xpIntoCurrentLevel = progress.totalXp - ((currentLevel - 1) * xpPerLevel);
@@ -327,7 +316,7 @@ export async function claimReward(userId: string, seasonId: number, rewardId: nu
   // Check user has reached the level
   const reward   = await db.query.passRewardTrack.findFirst({ where: eq(passRewardTrack.id, rewardId) });
   const progress = await getOrCreateSeasonProgress(userId, seasonId);
-  if (!reward || progress.level < reward.level) throw new Error("NOT_REACHED");
+  if (!reward || reward.level < 2 || progress.level < reward.level) throw new Error("NOT_REACHED");
 
   await db.insert(rewardClaims).values({ userId, seasonId, rewardId });
 
@@ -348,28 +337,27 @@ export async function claimReward(userId: string, seasonId: number, rewardId: nu
 
 export async function resetSeasonXp(seasonId: number): Promise<number> {
   // Snapshot all users' final XP before reset
-  await db.execute(sql`
-    UPDATE user_season_progress
-    SET
-      final_xp    = total_xp,
-      final_level = level,
-      total_xp    = 0,
-      level       = 1,
-      reset_at    = NOW(),
-      updated_at  = NOW()
-    WHERE season_id = ${seasonId}
-      AND reset_at IS NULL
-  `);
+  await db.update(userSeasonProgress)
+    .set({
+      finalXp: userSeasonProgress.totalXp,
+      finalLevel: userSeasonProgress.level,
+      totalXp: 0,
+      level: 1,
+      resetAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(and(
+      eq(userSeasonProgress.seasonId, seasonId),
+      isNull(userSeasonProgress.resetAt),
+    ));
 
   // Count affected rows
-  const [{ count }] = await db.execute(sql`
-    SELECT COUNT(*)::int AS count
-    FROM user_season_progress
-    WHERE season_id = ${seasonId}
-      AND reset_at IS NOT NULL
-  `);
-
-  const affected = count as number;
+  const [{ count: affected }] = await db.select({ count: sql<number>`COUNT(*)` })
+    .from(userSeasonProgress)
+    .where(and(
+      eq(userSeasonProgress.seasonId, seasonId),
+      isNotNull(userSeasonProgress.resetAt),
+    ));
 
   // Log the reset
   await db.insert(seasonXpResetLog).values({
@@ -412,13 +400,7 @@ export async function updateStreakTask(userId: string, seasonId: number, newStre
     });
     await awardXp(userId, seasonId, streakTask?.xpReward ?? 200);
     if ((streakTask?.coinReward ?? 0) > 0) {
-      await db.update(userCoinBalance)
-        .set({
-          balance:       sql`${userCoinBalance.balance} + ${streakTask!.coinReward}`,
-          lifetimeEarned: sql`${userCoinBalance.lifetimeEarned} + ${streakTask!.coinReward}`,
-          updatedAt:     new Date(),
-        })
-        .where(eq(userCoinBalance.userId, userId));
+      await grantCoinsWithBooster(userId, streakTask!.coinReward);
     }
   }
 }

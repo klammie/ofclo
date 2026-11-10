@@ -1,6 +1,6 @@
 // lib/utils/trigger-auto-message.ts
 import { db } from "@/db";
-import { autoMessages, autoMessageQueue, messages } from "@/db/schema";
+import { autoMessages, autoMessageQueue, messages, creators, user } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 
 export async function triggerAutoMessage(
@@ -70,21 +70,26 @@ async function sendAutoMessage(autoMessageId: string, userId: string) {
     if (!autoMsg) return;
 
     // Get user info for personalization
-    const [userInfo] = await db.execute(sql`
-      SELECT name FROM "user" WHERE id = ${userId}
-    `);
+    const [userInfo] = await db.select({ name: user.name })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
 
     // Personalize message
     let personalizedText = autoMsg.messageText;
     if (userInfo) {
-      personalizedText = personalizedText.replace(/{name}/g, userInfo.rows[0]?.name || "there");
+      personalizedText = personalizedText.replace(/{name}/g, userInfo.name || "there");
     }
+
+    const [creator] = await db.select({ userId: creators.userId })
+      .from(creators)
+      .where(eq(creators.id, autoMsg.creatorId))
+      .limit(1);
+    if (!creator) return;
 
     // Send message
     await db.insert(messages).values({
-      fromUserId: (await db.execute(sql`
-        SELECT user_id FROM ${creators} WHERE id = ${autoMsg.creatorId}
-      `)).rows[0]?.user_id,
+      fromUserId: creator.userId,
       toUserId: userId,
       content: personalizedText,
       mediaType: autoMsg.mediaType,

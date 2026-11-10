@@ -39,25 +39,22 @@ export function ProfilePage({
   isOwnProfile,
   isSubscribed = false,
 }: ProfilePageProps) {
-  const isCreator = creators?.status === "active";
-  const subscriptionPrice = creatorAccount?.subscriptionPrice
-    ? (parseInt(creatorAccount.subscriptionPrice) / 100).toFixed(2)
+  const isCreator = creatorAccount?.status === "active";
+  const subscriptionPrice = creatorAccount?.standardPrice
+    ? Math.round(Number(creatorAccount.standardPrice))
     : null;
 
-  const socialLinks = profile.socialLinks as {
-    twitter?: string;
-    instagram?: string;
-    tiktok?: string;
-    youtube?: string;
-  } | null;
+  const socialLinks = profile.website ? {
+    website: profile.website,
+  } : null;
 
   return (
     <div className="min-h-screen bg-background">
       {/* Banner */}
       <div className="relative h-48 md:h-64 bg-linear-to-r from-pink-500 to-purple-500">
-        {profile.bannerUrl && (
+        {profile.coverUrl && (
           <Image
-            src={profile.bannerUrl}
+            src={profile.coverUrl}
             alt="Profile banner"
             fill
             className="object-cover"
@@ -99,7 +96,7 @@ export function ProfilePage({
                 <>
                   {isCreator && !isSubscribed && (
                     <Button size="lg">
-                      Subscribe for ${subscriptionPrice}/month
+                      Subscribe for {subscriptionPrice} coins/month
                     </Button>
                   )}
                   {isSubscribed && (
@@ -107,11 +104,9 @@ export function ProfilePage({
                       Subscribed
                     </Button>
                   )}
-                  {creatorAccount?.allowMessages && (
-                    <Button variant="outline" size="icon">
-                      <MessageCircle className="h-4 w-4" />
-                    </Button>
-                  )}
+                  <Button variant="outline" size="icon">
+                    <MessageCircle className="h-4 w-4" />
+                  </Button>
                 </>
               )}
             </div>
@@ -166,38 +161,16 @@ export function ProfilePage({
             </div>
 
             {/* Social links */}
-            {socialLinks && Object.values(socialLinks).some(Boolean) && (
+            {socialLinks?.website && (
               <div className="flex gap-3">
-                {socialLinks.twitter && (
-                  <a
-                    href={`https://twitter.com/${socialLinks.twitter.replace("@", "")}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    <Twitter className="h-5 w-5" />
-                  </a>
-                )}
-                {socialLinks.instagram && (
-                  <a
-                    href={`https://instagram.com/${socialLinks.instagram.replace("@", "")}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    <Instagram className="h-5 w-5" />
-                  </a>
-                )}
-                {socialLinks.youtube && (
-                  <a
-                    href={`https://youtube.com/${socialLinks.youtube}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    <Youtube className="h-5 w-5" />
-                  </a>
-                )}
+                <a
+                  href={socialLinks.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <LinkIcon className="h-5 w-5" />
+                </a>
               </div>
             )}
           </div>

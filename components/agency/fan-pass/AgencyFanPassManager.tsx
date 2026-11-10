@@ -168,7 +168,7 @@ function TaskRow({ task, index, onChange, onDelete }: {
       style={{ background: CARD, borderColor: task.isActive ? BORDER : "rgba(124,58,237,0.08)" }}>
       {/* Header row */}
       <div className="flex items-center gap-3 px-4 py-3">
-        <span className="text-[18px] flex-shrink-0">{task.icon || "⭐"}</span>
+        <span className="text-[18px] shrink-0">{task.icon || "⭐"}</span>
         <div className="flex-1 min-w-0">
           <p className="text-[12px] font-black truncate" style={{ color: TEXT }}>{task.title || "Untitled task"}</p>
           <div className="flex items-center gap-2 mt-0.5">
@@ -180,7 +180,7 @@ function TaskRow({ task, index, onChange, onDelete }: {
             {task.coinReward > 0 && <span className="text-[9px] font-bold" style={{ color: "#fbbf24" }}>+{task.coinReward} 🪙</span>}
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <Toggle checked={task.isActive} onChange={(v) => onChange({ ...task, isActive: v })} />
           <button onClick={() => setExpanded(!expanded)}
             className="text-[11px] font-bold" style={{ color: MUTED, background: "none", border: "none", cursor: "pointer" }}>
@@ -226,7 +226,7 @@ function RewardRow({ reward, onChange, onDelete }: {
     <div className="flex items-center gap-3 rounded-[14px] border px-4 py-3 group"
       style={{ background: CARD, borderColor: reward.tier === "vip" ? "rgba(251,191,36,0.3)" : BORDER }}>
       {/* Level pill */}
-      <div className="size-8 rounded-full flex items-center justify-center text-[11px] font-black flex-shrink-0"
+      <div className="size-8 rounded-full flex items-center justify-center text-[11px] font-black shrink-0"
         style={{ background: GRAD, color: "#fff" }}>
         {reward.level}
       </div>
@@ -257,7 +257,7 @@ function RewardRow({ reward, onChange, onDelete }: {
 
       {/* Tier toggle */}
       <button onClick={() => onChange({ ...reward, tier: reward.tier === "free" ? "vip" : "free", isVipOnly: reward.tier !== "vip" })}
-        className="text-[9px] font-black px-2 py-1 rounded-full border flex-shrink-0"
+        className="text-[9px] font-black px-2 py-1 rounded-full border shrink-0"
         style={reward.tier === "vip"
           ? { background: "rgba(251,191,36,0.15)", borderColor: "rgba(251,191,36,0.4)", color: "#fbbf24" }
           : { background: "rgba(124,58,237,0.1)", borderColor: BORDER, color: V }}>
@@ -294,7 +294,7 @@ export default function AgencyFanPassManager({ season }: { season?: Season }) {
 
   function generateDefaultRewards(): RewardRow[] {
     const rows: RewardRow[] = [];
-    for (let level = 1; level <= 50; level++) {
+    for (let level = 2; level <= 50; level++) {
       // Free track
       rows.push({
         level,
@@ -330,7 +330,7 @@ export default function AgencyFanPassManager({ season }: { season?: Season }) {
   const addPremiumTask = () => setPremiumTasks((p) => [...p, { title: "", description: "", icon: "💎", xpReward: 100, coinReward: 30, tier: "premium", type: "weekly", isActive: true }]);
 
   const addReward = () => {
-    const maxLevel = rewards.length > 0 ? Math.max(...rewards.map((r) => r.level)) : 0;
+    const maxLevel = rewards.length > 0 ? Math.max(...rewards.map((r) => r.level)) : 1;
     setRewards((p) => [...p, { level: maxLevel + 1, tier: "free", rewardType: "coins", icon: "🪙", label: "Coins", description: "", rewardAmount: 100, isVipOnly: false, rarity: "common" }]);
   };
 
@@ -520,7 +520,7 @@ export default function AgencyFanPassManager({ season }: { season?: Season }) {
             ))}
           </div>
 
-          <div className="flex flex-col gap-2 max-h-[500px] overflow-y-auto pr-1">
+          <div className="flex flex-col gap-2 max-h-125 overflow-y-auto pr-1">
             {rewards
               .sort((a, b) => a.level - b.level || (a.tier === "free" ? -1 : 1))
               .map((reward, i) => (

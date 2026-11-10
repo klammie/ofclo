@@ -6,6 +6,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ProfilePost } from "./ProfilePost";
 import { LandingNav } from "@/components/landing/LandingNav";
+import { emitStatusXpEarned } from "@/lib/status-xp.client";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
@@ -23,13 +24,15 @@ type Rarity = "common" | "rare" | "epic" | "legendary";
 
 interface Post {
   id: string;
-  title?: string | null;
-  description?: string | null;
-  mediaType: string;
+  creatorId: string;
+  title: string | null;
+  description: string | null;
+  mediaType: "image" | "video";
   mediaUrl: string;
-  thumbnailUrl?: string | null;
+  thumbnailUrl: string | null;
   isLocked: boolean;
-  ppvPrice?: number | null;
+  ppvPrice: number | null;
+  status: string;
   likeCount: number;
   commentCount: number;
   viewCount?: number;
@@ -123,7 +126,7 @@ function StatCard({ icon, value, label, accent }: {
   icon: string; value: string | number; label: string; accent?: string;
 }) {
   return (
-    <div className="flex-1 min-w-[100px] flex flex-col items-center justify-center gap-1 rounded-[18px] border py-4 px-3 text-center transition-all"
+    <div className="min-w-0 sm:flex-1 sm:min-w-25 flex flex-col items-center justify-center gap-1 rounded-[18px] border py-4 px-3 text-center transition-all"
       style={{
         background: accent ? `${accent}0d` : "rgba(255,255,255,0.025)",
         borderColor: accent ? `${accent}35` : BORDER,
@@ -163,6 +166,22 @@ function LockedMediaTile({ post, onSubscribeClick }: { post: Post; onSubscribeCl
         <p className="text-[9px] font-black text-white uppercase tracking-wider">Subscribe to View</p>
       </div>
     </button>
+  );
+}
+
+function LoginRequiredOverlay({ onLogin }: { onLogin: () => void }) {
+  return (
+    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0d0d1a]/85 px-5 text-center backdrop-blur-md">
+      <span className="text-3xl" aria-hidden="true">🔒</span>
+      <p className="text-[14px] font-black text-white">Log in to view this post</p>
+      <button
+        onClick={onLogin}
+        className="rounded-xl px-5 py-2.5 text-[12px] font-black text-white transition-opacity hover:opacity-90"
+        style={{ background: GRAD }}
+      >
+        Log in
+      </button>
+    </div>
   );
 }
 
@@ -223,11 +242,11 @@ function FullscreenMediaViewer({ post, onClose, onLike }: {
       <div className="relative w-full h-full flex items-center justify-center p-4 sm:p-10"
         onClick={handleMediaTap}>
         {post.mediaType === "video" ? (
-          <video src={post.mediaUrl} poster={post.thumbnailUrl ?? undefined} controls autoPlay
+          <video src={post.mediaUrl} poster={post.thumbnailUrl || undefined} controls autoPlay
             className="max-w-full max-h-full" style={{ objectFit: "contain" }}
             controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} />
         ) : (
-          <img src={post.mediaUrl} alt={post.title ?? "Post"}
+          <img src={post.mediaUrl} alt={post.title || "Post"}
             className="max-w-full max-h-full select-none" style={{ objectFit: "contain" }}
             onContextMenu={(e) => e.preventDefault()} />
         )}
@@ -248,7 +267,7 @@ function FullscreenMediaViewer({ post, onClose, onLike }: {
         {(post.description || post.title) && (
           <div className="absolute bottom-0 left-0 right-0 px-5 py-4"
             style={{ background: "linear-gradient(to top, rgba(0,0,0,0.85), transparent)" }}>
-            <p className="text-[13px] text-white/85 max-w-2xl">{post.description ?? post.title}</p>
+            <p className="text-[13px] text-white/85 max-w-2xl">{post.description || post.title}</p>
           </div>
         )}
       </div>
@@ -430,7 +449,7 @@ function SubCard({ tier, price, features, onSubscribe, isSubscribing, isPopular 
               {isVip ? "⭐ VIP Tier" : "Standard Tier"}
             </p>
             <p className="text-[26px] font-black" style={{ color: TEXT }}>
-              ${price.toFixed(2)}<span className="text-[12px] font-bold ml-1" style={{ color: MUTED }}>/mo</span>
+              {Math.round(price)}<span className="text-[12px] font-bold ml-1" style={{ color: MUTED }}> coins/mo</span>
             </p>
           </div>
           <div className="size-11 rounded-2xl flex items-center justify-center text-xl"
@@ -455,7 +474,7 @@ function SubCard({ tier, price, features, onSubscribe, isSubscribing, isPopular 
             boxShadow:  isVip ? "0 6px 20px rgba(251,191,36,0.35)" : "0 6px 20px rgba(124,58,237,0.35)",
             opacity:    isSubscribing ? 0.7 : 1,
           }}>
-          {isSubscribing ? "Processing…" : `Subscribe · $${price.toFixed(2)}/mo`}
+          {isSubscribing ? "Processing…" : `Subscribe · ${Math.round(price)} coins/mo`}
         </button>
       </div>
     </div>
@@ -501,10 +520,12 @@ export function CreatorProfilePublic({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ creatorId: profile.creatorId, tier }),
       });
-      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to subscribe.");
+      emitStatusXpEarned(data.statusXpAwarded);
       router.refresh();
-    } catch {
-      alert("Failed to subscribe. Please try again.");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Failed to subscribe.");
     } finally {
       setSubscribing(false);
     }
@@ -530,7 +551,7 @@ export function CreatorProfilePublic({
       <LandingNav anchored={false} />
 
       {/* ── Cover ── */}
-      <div className="relative h-44 sm:h-60 w-full overflow-hidden pt-16">
+      <div className="relative h-44 sm:h-60 w-full overflow-hidden">
         {profile.coverUrl ? (
           <img src={profile.coverUrl} alt="Cover" className="w-full h-full object-cover" />
         ) : (
@@ -596,7 +617,7 @@ export function CreatorProfilePublic({
               <button onClick={scrollToPricing}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-black text-white transition-all hover:opacity-90"
                 style={{ background: GRAD, boxShadow: "0 4px 16px rgba(124,58,237,0.35)" }}>
-                Subscribe · ${profile.standardPrice.toFixed(2)}/mo
+                Subscribe · {Math.round(profile.standardPrice)} coins/mo
               </button>
             ) : null}
 
@@ -648,7 +669,7 @@ export function CreatorProfilePublic({
         </div>
 
         {/* ── BIG STATS ROW — main visual focus per your request ── */}
-        <div className="flex gap-2.5 sm:gap-3 mb-7">
+        <div className="grid grid-cols-2 sm:flex gap-2.5 sm:gap-3 mb-7">
           <StatCard icon="👥" value={profile.subscriberCount} label="Subscribers" accent={r.color} />
           <StatCard icon="📸" value={profile.postCount}        label="Posts" />
           <StatCard icon="🎬" value={mediaCount}                label="Media" />
@@ -682,13 +703,17 @@ export function CreatorProfilePublic({
                 </div>
               ) : (
                 posts.map((post) => (
-                  <ProfilePost
-                    key={post.id}
-                    post={post}
-                    creator={{ name: profile.name, username: profile.username, avatarUrl: profile.avatarUrl }}
-                    isSubscribed={isSubscribed}
-                    currentUserId={currentUserId}
-                  />
+                  <div key={post.id} className="relative overflow-hidden rounded-2xl">
+                    <ProfilePost
+                      post={post}
+                      creator={{ id: profile.userId, userId: profile.userId, name: profile.name, username: profile.username, avatarUrl: profile.avatarUrl ?? null }}
+                      isSubscribed={isSubscribed}
+                      currentUserId={currentUserId}
+                    />
+                    {!currentUserId && (
+                      <LoginRequiredOverlay onLogin={() => router.push("/login")} />
+                    )}
+                  </div>
                 ))
               )}
             </div>
@@ -696,7 +721,7 @@ export function CreatorProfilePublic({
             {/* Subscription sidebar — fixed to viewport while posts scroll */}
             {showSidebar && (
               <aside id="pricing-section"
-                className="hidden lg:flex flex-col gap-4 w-72 flex-shrink-0 self-start sticky"
+                className="hidden lg:flex flex-col gap-4 w-72 max-h-[calc(100vh-5rem)] flex-shrink-0 self-start sticky overflow-y-auto overscroll-contain"
                 style={{ top: "calc(56px + 16px)" }}>
                 {/* 56px = LandingNav height (h-14), 16px = breathing room */}
                 <div className="rounded-[20px] border p-4 flex flex-col gap-4"
@@ -745,11 +770,16 @@ export function CreatorProfilePublic({
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
                 {posts.map((post) => (
-                  post.isLocked && !isSubscribed ? (
-                    <LockedMediaTile key={post.id} post={post} onSubscribeClick={() => handleSubscribe("standard")} />
-                  ) : (
-                    <MediaTile key={post.id} post={post} onClick={() => setSelectedPost(post)} onLike={handleLike} />
-                  )
+                  <div key={post.id} className="relative aspect-square overflow-hidden rounded-xl">
+                    {post.isLocked && !isSubscribed ? (
+                      <LockedMediaTile post={post} onSubscribeClick={() => handleSubscribe("standard")} />
+                    ) : (
+                      <MediaTile post={post} onClick={() => setSelectedPost(post)} onLike={handleLike} />
+                    )}
+                    {!currentUserId && (
+                      <LoginRequiredOverlay onLogin={() => router.push("/login")} />
+                    )}
+                  </div>
                 ))}
               </div>
             )}

@@ -12,7 +12,10 @@ export const authEmailHandlers = {
   },
 
   async sendResetPassword({ user, url }: { user: any; url: string }) {
-    const token = new URL(url).searchParams.get("token") ?? url;
+    const token = new URL(url).pathname.split("/").filter(Boolean).pop();
+    if (!token) {
+      throw new Error("Password reset URL is missing its token.");
+    }
     await sendForgotPasswordEmail({ to: user.email, name: user.name, token });
   },
 };

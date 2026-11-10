@@ -3,8 +3,8 @@
 
 import { useState, useEffect } from "react";
 
-export function SubscribersTab({ creatorId }) {
-  const [subscribers, setSubscribers] = useState([]);
+export function SubscribersTab({ creatorId }: { creatorId: string }) {
+  const [subscribers, setSubscribers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState("all"); // all, active, cancelled
 
@@ -65,8 +65,8 @@ export function SubscribersTab({ creatorId }) {
   );
 }
 
-function SubscriberCard({ subscriber }) {
-  const statusColors = {
+function SubscriberCard({ subscriber }: { subscriber: any }) {
+  const statusColors: Record<string, string> = {
     active: "bg-green-500/20 text-green-400 border-green-500/30",
     cancelled: "bg-red-500/20 text-red-400 border-red-500/30",
     expired: "bg-gray-500/20 text-gray-400 border-gray-500/30",
@@ -75,7 +75,7 @@ function SubscriberCard({ subscriber }) {
   return (
     <div className="bg-gray-900/50 backdrop-blur-sm rounded-2xl border border-white/10 p-6">
       <div className="flex items-start gap-4 mb-4">
-        <div className="w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold flex-shrink-0">
+        <div className="w-12 h-12 rounded-full bg-linear-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shrink-0">
           {subscriber.user_name?.charAt(0) || "U"}
         </div>
         <div className="flex-1 min-w-0">
@@ -91,7 +91,9 @@ function SubscriberCard({ subscriber }) {
         </div>
         <div className="flex items-center justify-between text-sm">
           <span className="text-gray-400">Price</span>
-          <span className="text-white font-semibold">${subscriber.price_at_subscription}</span>
+          <span className="text-white font-semibold">
+            {Math.round(Number(subscriber.price_at_subscription) * 100)} coins
+          </span>
         </div>
         <div className="flex items-center justify-between text-sm">
           <span className="text-gray-400">Since</span>

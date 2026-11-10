@@ -1,9 +1,68 @@
 // components/messages/PPVMessageInput.tsx
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 
-export function PPVMessageInput({ onSend, onCancel }) {
+interface PPVMessageInputProps {
+  onSend: (message: {
+    content: string;
+    mediaType: "image" | "video";
+    mediaUrl: string;
+    thumbnailUrl: string;
+    isPpv: true;
+    ppvPrice: number;
+  }) => Promise<void>;
+  onCancel: () => void;
+}
+
+async function captureVideoThumbnail(file: File): Promise<Blob> {
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.preload = "metadata";
+  video.src = objectUrl;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      video.addEventListener("loadedmetadata", () => resolve(), { once: true });
+      video.addEventListener("error", () => reject(new Error("Could not read the selected video")), { once: true });
+      video.load();
+    });
+
+    if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth || !video.videoHeight) {
+      throw new Error("The selected video has no usable frames");
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      video.addEventListener("seeked", () => resolve(), { once: true });
+      video.addEventListener("error", () => reject(new Error("Could not capture a video frame")), { once: true });
+      video.currentTime = Math.min(1, video.duration / 2);
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not capture a video frame");
+    context.drawImage(video, 0, 0);
+
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => blob ? resolve(blob) : reject(new Error("Could not create a video thumbnail")),
+        "image/jpeg",
+        0.8,
+      );
+    });
+  } finally {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export function PPVMessageInput({ onSend, onCancel }: PPVMessageInputProps) {
   const [caption, setCaption] = useState("");
   const [mediaType, setMediaType] = useState<"image" | "video">("image");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
@@ -50,6 +109,10 @@ export function PPVMessageInput({ onSend, onCancel }) {
       const formData = new FormData();
       formData.append("file", mediaFile);
       formData.append("type", mediaType);
+      if (mediaType === "video") {
+        const thumbnail = await captureVideoThumbnail(mediaFile);
+        formData.append("thumbnail", thumbnail, "thumbnail.jpg");
+      }
 
       const uploadResponse = await fetch("/api/upload", {
         method: "POST",
@@ -88,7 +151,7 @@ export function PPVMessageInput({ onSend, onCancel }) {
   }
 
   return (
-    <div className="p-4 bg-gray-900 max-h-[600px] overflow-y-auto">
+    <div className="p-4 bg-gray-900 max-h-150 overflow-y-auto">
       <div className="mb-4">
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-white font-bold">💰 Send PPV Content</h3>
@@ -147,7 +210,7 @@ export function PPVMessageInput({ onSend, onCancel }) {
           <label className="block text-gray-400 text-sm mb-2">Preview</label>
           <div className="relative w-full h-48 bg-gray-800 rounded-lg overflow-hidden">
             {mediaType === "image" ? (
-              <img src={previewUrl} alt="Preview" className="w-full h-full object-contain" />
+              <Image src={previewUrl} alt="Preview" fill className="object-contain" />
             ) : (
               <video src={previewUrl} controls className="w-full h-full object-contain" />
             )}
@@ -193,7 +256,7 @@ export function PPVMessageInput({ onSend, onCancel }) {
       <button
         onClick={handleSubmit}
         disabled={isUploading || !mediaFile}
-        className="w-full py-3 rounded-lg bg-gradient-to-r from-yellow-500 to-orange-600 text-white font-bold hover:from-yellow-600 hover:to-orange-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full py-3 rounded-lg bg-linear-to-r from-yellow-500 to-orange-600 text-white font-bold hover:from-yellow-600 hover:to-orange-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {isUploading ? "Uploading..." : `Send for $${price}`}
       </button>

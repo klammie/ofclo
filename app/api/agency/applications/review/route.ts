@@ -2,8 +2,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
-import { creatorApplications, creators, profiles, agencies, agencyCreators, user } from "@/db/schema";
+import { agencies, agencyCreators, creatorApplication, creators, user } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getDefaultAgencyId, linkCreatorToAgency } from "@/lib/agency-assignment";
 
 export async function POST(req: NextRequest) {
   const { session, error } = await assertRole(req, "agency");
@@ -15,28 +16,36 @@ export async function POST(req: NextRequest) {
     // Get application
     const [application] = await db
       .select()
-      .from(creatorApplications)
-      .where(eq(creatorApplications.id, applicationId))
+      .from(creatorApplication)
+      .where(eq(creatorApplication.id, applicationId))
       .limit(1);
 
     if (!application) {
       return NextResponse.json({ error: "Application not found" }, { status: 404 });
     }
 
-    if (application.status !== "pending") {
+    if (!["submitted", "under_review", "more_info_required"].includes(application.status)) {
       return NextResponse.json({ error: "Application already reviewed" }, { status: 400 });
     }
 
     if (action === "approve") {
+      const agencyId = await getDefaultAgencyId();
+      const [reviewingAgency] = await db
+        .select({ id: agencies.id })
+        .from(agencies)
+        .where(eq(agencies.userId, session.user.id))
+        .limit(1);
+
       // Create creator account
       const [newCreator] = await db
         .insert(creators)
         .values({
           userId: application.userId,
+          agencyId,
           isVerified: false,
           subscriberCount: 0,
           postCount: 0,
-          standardPrice: "9.99",
+          standardPrice: application.subscriptionPrice,
           vipPrice: "19.99",
         })
         .returning();
@@ -47,31 +56,24 @@ export async function POST(req: NextRequest) {
         .set({ role: "creator" })
         .where(eq(user.id, application.userId));
 
-      // Get agency
-      const [agency] = await db
-        .select()
-        .from(agencies)
-        .where(eq(agencies.userId, session.user.id))
-        .limit(1);
-
-      // Link creator to agency
-      if (agency) {
+      await linkCreatorToAgency(newCreator.id, agencyId);
+      if (reviewingAgency && reviewingAgency.id !== agencyId) {
         await db.insert(agencyCreators).values({
-          agencyId: agency.id,
+          agencyId: reviewingAgency.id,
           creatorId: newCreator.id,
-          permissions: "full",
-        });
+        }).onConflictDoNothing();
       }
 
       // Update application
       await db
-        .update(creatorApplications)
+        .update(creatorApplication)
         .set({
           status: "approved",
           reviewedBy: session.user.id,
           reviewedAt: new Date(),
+          updatedAt: new Date(),
         })
-        .where(eq(creatorApplications.id, applicationId));
+        .where(eq(creatorApplication.id, applicationId));
 
       console.log(`[Agency] Approved creator application: ${application.userId}`);
 
@@ -79,14 +81,15 @@ export async function POST(req: NextRequest) {
     } else if (action === "reject") {
       // Update application
       await db
-        .update(creatorApplications)
+        .update(creatorApplication)
         .set({
           status: "rejected",
           reviewedBy: session.user.id,
           reviewedAt: new Date(),
           rejectionReason: reason,
+          updatedAt: new Date(),
         })
-        .where(eq(creatorApplications.id, applicationId));
+        .where(eq(creatorApplication.id, applicationId));
 
       console.log(`[Agency] Rejected creator application: ${application.userId}`);
 

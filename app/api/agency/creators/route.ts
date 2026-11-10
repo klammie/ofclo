@@ -3,19 +3,8 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { creators, profiles, user, agencies } from "@/db/schema";
+import { creators, profiles, user, agencies, agencyCreators } from "@/db/schema";
 import { eq } from "drizzle-orm";
-
-async function getAgencyId(userId: string): Promise<string> {
-  const [agency] = await db
-    .select({ id: agencies.id })
-    .from(agencies)
-    .where(eq(agencies.userId, userId))
-    .limit(1);
-
-  if (!agency) throw new Error("Agency not found for this user");
-  return agency.id;
-}
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -39,9 +28,10 @@ export async function GET() {
         avatarUrl: profiles.avatarUrl,
       })
       .from(creators)
+      .innerJoin(agencyCreators, eq(agencyCreators.creatorId, creators.id))
       .innerJoin(user,    eq(user.id,     creators.userId))
       .leftJoin(profiles, eq(profiles.id, creators.userId))
-      .where(eq(creators.agencyId, agency.id));
+      .where(eq(agencyCreators.agencyId, agency.id));
 
     return NextResponse.json({ creators: rows });
   } catch (e: any) {
@@ -49,6 +39,4 @@ export async function GET() {
     return NextResponse.json({ error: "Failed to fetch creators" }, { status: 500 });
   }
 }
-
-
 

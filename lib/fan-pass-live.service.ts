@@ -26,7 +26,7 @@ import {
   user,
   profiles,
 } from "@/db/schema";
-import { eq, and, asc, desc, sql } from "drizzle-orm";
+import { eq, and, asc, desc, gte, sql } from "drizzle-orm";
 import { getUserIsFanPassVip } from "@/lib/fanpass-vip-status.service";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -111,19 +111,25 @@ export interface LiveLeaderboardEntry {
 // ─── Get active season ────────────────────────────────────────────────────────
 
 export async function getActiveSeason(): Promise<LiveSeason | null> {
+  const dayMs = 86_400_000;
+  const now = new Date();
   const row = await db.query.fanPassSeasons.findFirst({
-    where: eq(fanPassSeasons.status, "active"),
+    where: and(
+      eq(fanPassSeasons.status, "active"),
+      gte(fanPassSeasons.endDate, now),
+    ),
     orderBy: [desc(fanPassSeasons.updatedAt)],
   });
 
   if (!row) return null;
 
-  const now      = Date.now();
+  const nowMs    = now.getTime();
   const start    = row.startDate.getTime();
   const end      = row.endDate.getTime();
-  const total    = Math.max(1, Math.round((end - start) / 86_400_000));
-  const elapsed  = Math.max(0, Math.round((now - start) / 86_400_000));
-  const daysLeft = Math.max(0, Math.round((end - now) / 86_400_000));
+
+  const total    = Math.max(1, Math.round((end - start) / dayMs));
+  const elapsed  = Math.max(0, Math.round((nowMs - start) / dayMs));
+  const daysLeft = Math.max(0, Math.round((end - nowMs) / dayMs));
   const pct      = Math.min(100, Math.round((elapsed / total) * 100));
 
   // ── Fetch featured creator profile, if one is set on this season ──────────
@@ -202,7 +208,7 @@ export async function getLiveRewardTrack(
 
   const claimedIds = new Set(claimedRows.map((c) => c.rewardId));
 
-  return rows.map((r) => ({
+  return rows.filter((r) => r.level >= 2).map((r) => ({
     id:           r.id,
     level:        r.level,
     tier:         r.tier as "free" | "vip",

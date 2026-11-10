@@ -1,0 +1,1 @@
+ALTER TABLE `ppv_purchases` ADD `liked` integer DEFAULT false NOT NULL;

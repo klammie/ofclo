@@ -26,6 +26,7 @@ export default async function AgencyCreatorsPage() {
       name:             user.name,
       username:         profiles.username,
       avatarUrl:        profiles.avatarUrl,
+      googleImage:      user.image,
       isVerified:       creators.isVerified,
       subscriberCount:  creators.subscriberCount,
       postCount:        creators.postCount,
@@ -43,12 +44,12 @@ export default async function AgencyCreatorsPage() {
     userId:          r.userId,
     name:            r.name,
     username:        r.username ?? r.name.toLowerCase().replace(/\s+/g, "_"),
-    avatarUrl:       r.avatarUrl ?? null,
+    avatarUrl:       r.avatarUrl ?? r.googleImage ?? null,
     isVerified:      r.isVerified ?? false,
     subscriberCount: r.subscriberCount ?? 0,
     postCount:       r.postCount ?? 0,
     standardPrice:   r.standardPrice != null ? Number(r.standardPrice) : null,
-    vipPrice:        r.vipPrice != null ? Number(r.vipPrice) : null,
+    vipPrice:        r.vipPrice != null ? Math.round(Number(r.vipPrice) * 100) : null,
   }));
 
   return <AgencyCreatorsClient initialCreators={creatorsList} />;

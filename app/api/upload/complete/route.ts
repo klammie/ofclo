@@ -24,7 +24,7 @@ import { mediaUploads } from "@/db/schema";
  * }
  */
 export async function POST(req: NextRequest) {
-  const { session, error } = await assertRole(req, "creator", "admin");
+  const { session, error } = await assertRole(req, "admin", "creator", "agency");
   if (error) return error;
     if (!session) {
     return NextResponse.json({ error: "No session found" }, { status: 401 });
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
     // This table is OPTIONAL - only if you want to track all uploads
     if (process.env.TRACK_MEDIA_UPLOADS === "true") {
       try {
-                const { session, error } = await assertRole(req, "creator", "admin");
+                const { session, error } = await assertRole(req, "admin", "creator", "agency");
         if (error) return error;
 
         if (!session) {
@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
  * Check if an upload is complete (blob exists in Azure)
  */
 export async function GET(req: NextRequest) {
-    const { session, error } = await assertRole(req, "creator", "admin");
+    const { session, error } = await assertRole(req, "admin", "creator", "agency");
     if (error) return error;
     if (!session) {
     return NextResponse.json({ error: "No session found" }, { status: 401 });

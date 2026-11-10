@@ -9,10 +9,7 @@ import { headers } from "next/headers";
 import { db } from "@/db";
 import { userQuestProgress } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-
-function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+import { getTodaysSeasonTasks, todayKey } from "@/lib/season-quest-rotation";
 
 export async function GET(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -27,6 +24,8 @@ export async function GET(req: NextRequest) {
 
   try {
     const reset = todayKey();
+    const todaysTasks = await getTodaysSeasonTasks(sid);
+    const taskIds = todaysTasks.map((task) => task.id);
 
     const rows = await db
       .select()
@@ -35,13 +34,15 @@ export async function GET(req: NextRequest) {
         and(
           eq(userQuestProgress.userId,   session.user.id),
           eq(userQuestProgress.seasonId, sid),
-          eq(userQuestProgress.resetKey, reset),
         )
       );
 
     // Return as a map keyed by taskId for easy frontend lookup
     const progressMap: Record<number, { current: number; target: number; isCompleted: boolean; rewardClaimed: boolean }> = {};
-    for (const row of rows) {
+    for (const row of rows.filter((progress) =>
+      taskIds.includes(progress.taskId)
+      && (progress.resetKey === reset || progress.resetKey === `streak:${progress.taskId}`)
+    )) {
       progressMap[row.taskId] = {
         current:       row.current,
         target:        row.target,

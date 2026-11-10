@@ -24,7 +24,16 @@ export type XpSource =
   | "milestone"
   | "gift_sent"
   | "subscription"
+  | "ppv_purchase"
+  | "shop_purchase"
+  | "message_sent"
   | "admin_grant";
+
+export const STATUS_XP_REWARDS = {
+  subscription: 10,
+  ppvPurchase: 10,
+  shopPurchase: 10,
+} as const;
 
 // ─── Grant status XP — call this from ANY feature that should move the needle ─
 export async function grantStatusXp(
@@ -33,8 +42,8 @@ export async function grantStatusXp(
   source: XpSource,
   sourceRef?: string,
   note?: string
-): Promise<void> {
-  if (amount <= 0) return;
+): Promise<boolean> {
+  if (amount <= 0) return false;
   try {
     await db.insert(statusXpLog).values({
       userId,
@@ -43,9 +52,11 @@ export async function grantStatusXp(
       sourceRef: sourceRef ?? null,
       note:      note ?? null,
     });
+    return true;
   } catch (e: any) {
     // Never let XP logging break the calling feature
     console.warn("[grantStatusXp] non-fatal error:", e?.message ?? e);
+    return false;
   }
 }
 

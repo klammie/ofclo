@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { creators } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { CreateAutoMessageForm } from "@/components/creator/CreateAutoMessageForm";
+import { CreateAutoMessageForm } from "@/components/creator/CreateAutoMessagesForm";
+import { AutoMessageChat } from "@/components/creator/AutoMessageChat";
 
 export default async function CreateAutoMessagePage() {
   const { user } = await requireRole("creator");
@@ -21,7 +22,7 @@ export default async function CreateAutoMessagePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 p-6">
+    <div className="min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900 p-6">
       <div className="max-w-3xl mx-auto">
         <div className="mb-8">
           <h1 className="text-4xl font-black text-white mb-2">
@@ -32,6 +33,7 @@ export default async function CreateAutoMessagePage() {
           </p>
         </div>
 
+        <AutoMessageChat />
         <CreateAutoMessageForm creatorId={creator.id} />
       </div>
     </div>

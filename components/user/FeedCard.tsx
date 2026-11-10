@@ -30,7 +30,7 @@ export function FeedCard({ post, userId }: { post: PostWithAccess; userId: strin
         return;
       }
 
-      // Send user to MaxelPay-hosted crypto checkout
+      // Send user to NowPayments-hosted crypto checkout
       window.location.href = data.checkoutUrl;
     });
   }
@@ -56,7 +56,7 @@ export function FeedCard({ post, userId }: { post: PostWithAccess; userId: strin
             }
           </button>
           <p className="text-center text-gray-600 text-[11px] mt-2">
-            Pay with ETH, USDT, BNB + 100 others · Powered by MaxelPay
+            Pay with ETH, USDT, BNB + 100 others · Powered by NowPayments
           </p>
         </div>
       )}

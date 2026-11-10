@@ -7,11 +7,10 @@
 // passLevel — it tracks the previous value internally via localStorage so
 // the animation only fires once per actual level-up, not on every page load.
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
 const V    = "#7c3aed";
 const P    = "#ef3976";
-const GOLD = "#fbbf24";
 
 interface PassLevel {
   level: number;
@@ -39,13 +38,13 @@ export function LevelUpOverlay({ passLevel, seasonId }: LevelUpOverlayProps) {
 
   // Notify the server of the level-up so it can grant bonus status XP.
   // Idempotent server-side, safe to call every time this fires.
-  function notifyLevelUp(level: number) {
+  const notifyLevelUp = useCallback((level: number) => {
     fetch("/api/fan-pass/level-up", {
       method:  "POST",
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify({ seasonId, newLevel: level }),
     }).catch(() => {}); // fire-and-forget, never block the animation
-  }
+  }, [seasonId]);
 
   useEffect(() => {
     const storageKey = `fanpass_last_level_${seasonId}`;
@@ -60,8 +59,10 @@ export function LevelUpOverlay({ passLevel, seasonId }: LevelUpOverlayProps) {
         localStorage.setItem(storageKey, String(passLevel.level));
       } else if (passLevel.level > lastLevel) {
         // They leveled up since their last visit — show it once
-        setFromLevel(lastLevel);
-        setShow(true);
+        setTimeout(() => {
+          setFromLevel(lastLevel);
+          setShow(true);
+        }, 0);
         notifyLevelUp(passLevel.level);
         localStorage.setItem(storageKey, String(passLevel.level));
       }
@@ -70,19 +71,21 @@ export function LevelUpOverlay({ passLevel, seasonId }: LevelUpOverlayProps) {
 
     // Subsequent renders within this session — level increased live
     if (passLevel.level > lastLevel) {
-      setFromLevel(lastLevel);
-      setShow(true);
+      setTimeout(() => {
+        setFromLevel(lastLevel);
+        setShow(true);
+      }, 0);
       notifyLevelUp(passLevel.level);
       localStorage.setItem(storageKey, String(passLevel.level));
     }
-  }, [passLevel.level, seasonId]);
+  }, [passLevel.level, seasonId, notifyLevelUp]);
 
   if (!show) return null;
 
   const color = levelBadgeColor(passLevel.level);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+    <div className="fixed inset-0 z-70 flex items-center justify-center p-4"
       style={{ background: "rgba(13,13,26,0.92)", backdropFilter: "blur(8px)" }}
       onClick={() => setShow(false)}>
 
@@ -140,7 +143,7 @@ export function LevelUpOverlay({ passLevel, seasonId }: LevelUpOverlayProps) {
           </p>
           <h2 className="text-[26px] font-black text-white mt-1">{passLevel.title}</h2>
           <p className="text-[13px] text-white/50 mt-2">
-            You've reached Fan Pass Level {passLevel.level}
+            You&apos;ve reached Fan Pass Level {passLevel.level}
           </p>
         </div>
 
@@ -175,11 +178,11 @@ function ConfettiBurst({ color }: { color: string }) {
   const colors = [color, "#fbbf24", "#ef3976", "#7c3aed", "#4ade80"];
   const particles = Array.from({ length: 24 }, (_, i) => ({
     id:    i,
-    angle: (360 / 24) * i + Math.random() * 12,
-    dist:  80 + Math.random() * 100,
-    size:  4 + Math.random() * 4,
+    angle: (360 / 24) * i + (i * 7) % 12,
+    dist:  80 + (i * 37) % 100,
+    size:  4 + (i * 3) % 4,
     color: colors[i % colors.length],
-    delay: Math.random() * 0.15,
+    delay: ((i * 7) % 15) / 100,
   }));
 
   return (

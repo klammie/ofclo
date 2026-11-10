@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { creators, autoMessages } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { AutoMessagesList } from "@/components/creator/AutoMessagesList";
+import { AutoMessagesList } from "@/components/creator/AutoMessageList";
 import Link from "next/link";
 
 export default async function AutoMessagesPage() {
@@ -29,7 +29,7 @@ export default async function AutoMessagesPage() {
     .orderBy(desc(autoMessages.createdAt));
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 p-6">
+    <div className="min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900 p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
@@ -43,7 +43,7 @@ export default async function AutoMessagesPage() {
           </div>
           <Link
             href="/dashboard/creator/auto-messages/create"
-            className="px-6 py-3 rounded-lg bg-gradient-to-r from-pink-500 to-purple-600 text-white font-semibold hover:from-pink-600 hover:to-purple-700 transition-all"
+            className="px-6 py-3 rounded-lg bg-linear-to-r from-pink-500 to-purple-600 text-white font-semibold hover:from-pink-600 hover:to-purple-700 transition-all"
           >
             + Create Auto Message
           </Link>

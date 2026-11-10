@@ -1,11 +1,11 @@
 // lib/queries/featured-creators.ts
-// Fetches one random creator per rarity tier (legendary, epic, rare, common)
+// Fetches the newest active creator, then one recent creator per rarity tier
 // for the landing page creator showcase section.
 // Called server-side from app/page.tsx on each request.
 
 import { db } from "@/db";
 import { creators, profiles, user } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
 export type FeaturedCreator = {
   id:              string;
@@ -46,9 +46,9 @@ export async function getFeaturedCreators(): Promise<FeaturedCreator[]> {
       .innerJoin(user,    eq(user.id,     creators.userId))
       .leftJoin(profiles, eq(profiles.id, creators.userId))
       .where(eq(creators.status, "active"))
-      .orderBy(sql`RANDOM()`); // different order on each request
+      .orderBy(desc(creators.createdAt));
 
-    // Group by rarity and pick one per tier
+    // Keep newest creators first within each tier.
     const byRarity: Record<string, FeaturedCreator[]> = {
       legendary: [],
       epic:      [],
@@ -68,23 +68,27 @@ export async function getFeaturedCreators(): Promise<FeaturedCreator[]> {
         subscriberCount: row.subscriberCount ?? 0,
         bio:             row.bio        ?? null,
         rarity,
-        standardPrice:   row.standardPrice != null ? Number(row.standardPrice) / 100 : null,
+        standardPrice:   row.standardPrice != null ? Number(row.standardPrice) : null,
       });
     }
 
-    // Pick the first (randomly ordered) creator from each rarity tier
-    // Order: legendary → epic → rare → common (most impressive first)
-    const featured: FeaturedCreator[] = [];
+    // Always show the newest active creator first.
+    const featured: FeaturedCreator[] = rows.length > 0
+      ? [byRarity[getRarity(rows[0].subscriberCount ?? 0)][0]]
+      : [];
+    const used = new Set(featured.map((creator) => creator.id));
+
+    // Then show the newest available creator from each remaining tier.
     for (const tier of ["legendary", "epic", "rare", "common"] as const) {
-      if (byRarity[tier].length > 0) {
-        featured.push(byRarity[tier][0]);
+      const creator = byRarity[tier].find((candidate) => !used.has(candidate.id));
+      if (creator && featured.length < 4) {
+        featured.push(creator);
+        used.add(creator.id);
       }
     }
 
-    // If we have fewer than 4 real creators fill the remaining slots
-    // with extra creators from whatever tiers have more than one
+    // Fill any remaining slots with the next newest creators.
     if (featured.length < 4) {
-      const used = new Set(featured.map((c) => c.id));
       for (const row of rows) {
         if (featured.length >= 4) break;
         const rarity = getRarity(row.subscriberCount ?? 0);
@@ -98,7 +102,7 @@ export async function getFeaturedCreators(): Promise<FeaturedCreator[]> {
           subscriberCount: row.subscriberCount ?? 0,
           bio:             row.bio        ?? null,
           rarity,
-          standardPrice:   row.standardPrice != null ? Number(row.standardPrice) / 100 : null,
+          standardPrice:   row.standardPrice != null ? Number(row.standardPrice) : null,
         };
         if (!used.has(creator.id)) {
           featured.push(creator);

@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { subscriptions, notifications, creators, profiles, user } from "@/db/schema";
-import { eq, and, lte, gte, lt, ne } from "drizzle-orm";
+import { eq, and, lte, gte } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
 export async function GET(req: NextRequest) {
@@ -25,7 +25,6 @@ export async function GET(req: NextRequest) {
   }
 
   const now    = new Date();
-  const in1d   = new Date(now.getTime() + 1  * 24 * 60 * 60 * 1000);
   const in3d   = new Date(now.getTime() + 3  * 24 * 60 * 60 * 1000);
 
   let expired      = 0;

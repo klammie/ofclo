@@ -2,6 +2,12 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "react-hot-toast";
+
+interface TipResponse {
+  statusXpAwarded?: number;
+  tip?: { amountCoins: number };
+}
 
 interface TipModalProps {
   creator: {
@@ -13,7 +19,7 @@ interface TipModalProps {
   postId?: string;
   messageId?: string;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (result: TipResponse) => void;
 }
 
 export function TipModal({ creator, postId, messageId, onClose, onSuccess }: TipModalProps) {
@@ -21,11 +27,12 @@ export function TipModal({ creator, postId, messageId, onClose, onSuccess }: Tip
   const [message, setMessage] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const presetAmounts = [5, 10, 20, 50, 100];
+  const presetAmounts = [500, 1000, 2000, 5000, 10000];
 
   async function handleSendTip() {
-    if (!amount || parseFloat(amount) <= 0) {
-      alert("Please enter a valid amount");
+    const amountCoins = Number(amount);
+    if (!Number.isSafeInteger(amountCoins) || amountCoins < 100) {
+      toast.error("Tips must be at least 100 coins.");
       return;
     }
 
@@ -37,23 +44,23 @@ export function TipModal({ creator, postId, messageId, onClose, onSuccess }: Tip
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           creatorId: creator.id,
-          amount: parseFloat(amount),
+          amountCoins,
           message: message.trim() || null,
           postId,
           messageId,
         }),
       });
+      const data = await response.json() as TipResponse & { error?: string };
 
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || "Failed to send tip");
+        throw new Error(data.error ?? "Failed to send tip");
       }
 
-      onSuccess();
+      onSuccess(data);
       onClose();
-    } catch (error: any) {
+    } catch (error) {
       console.error("Send tip error:", error);
-      alert(error.message || "Failed to send tip");
+      toast.error(error instanceof Error ? error.message : "Failed to send tip");
     } finally {
       setIsProcessing(false);
     }
@@ -107,7 +114,9 @@ export function TipModal({ creator, postId, messageId, onClose, onSuccess }: Tip
                 }`}
                 disabled={isProcessing}
               >
-                ${preset}
+                <span title={`${preset.toLocaleString()} coins`}>
+                  {preset >= 1000 ? `${preset / 1000}k` : preset}
+                </span>
               </button>
             ))}
           </div>
@@ -116,23 +125,21 @@ export function TipModal({ creator, postId, messageId, onClose, onSuccess }: Tip
         {/* Custom Amount */}
         <div className="mb-4">
           <label className="block text-gray-400 text-sm font-semibold mb-2">
-            Custom Amount
+            Tip Amount
           </label>
           <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white font-bold">
-              $
-            </span>
             <input
               type="number"
-              step="0.01"
-              min="0.01"
+              step="1"
+              min="100"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.00"
-              className="w-full bg-gray-800 border border-white/10 rounded-lg pl-8 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-pink-500/50"
+              placeholder="100"
+              className="w-full bg-gray-800 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-pink-500/50"
               disabled={isProcessing}
             />
           </div>
+          <p className="text-gray-500 text-xs mt-1">Minimum tip: 100 coins</p>
         </div>
 
         {/* Message */}
@@ -163,10 +170,10 @@ export function TipModal({ creator, postId, messageId, onClose, onSuccess }: Tip
           </button>
           <button
             onClick={handleSendTip}
-            disabled={isProcessing || !amount || parseFloat(amount) <= 0}
+            disabled={isProcessing || !Number.isSafeInteger(Number(amount)) || Number(amount) < 100}
             className="flex-1 py-3 rounded-lg bg-gradient-to-r from-pink-500 to-purple-600 text-white font-semibold hover:from-pink-600 hover:to-purple-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isProcessing ? "Sending..." : `Send $${amount || "0.00"}`}
+            {isProcessing ? "Sending..." : `Send ${(Number(amount) || 0).toLocaleString()} coins`}
           </button>
         </div>
 

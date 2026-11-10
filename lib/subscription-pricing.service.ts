@@ -6,32 +6,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { db } from "@/db";
-import { creators, fanPassSeasons, fanPassVipMembers } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { creators, fanPassSeasons } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { getUserIsFanPassVip } from "@/lib/fanpass-vip-status.service";
 
 interface PricingResult {
-  basePrice:       number;       // dollars, before any discount
-  finalPrice:       number;      // dollars, after discount (same as basePrice if none applied)
+  basePrice:       number;       // coins, before any discount
+  finalPrice:      number;       // coins, after discount
+  finalPriceUsd:   number;       // USD equivalent, retained for accounting
   discountApplied:  boolean;
   discountPct:      number;
   discountReason:   string | null;
-}
-
-// Replace with your real Fan Pass VIP membership check.
-// This assumes a fanPassVipMembers table (userId, seasonId) — adjust to match
-// however you actually track VIP Fan Pass purchases.
-async function getUserIsFanPassVip(userId: string, seasonId: number): Promise<boolean> {
-  try {
-    const row = await db.query.fanPassVipMembers.findFirst({
-      where: and(
-        eq(fanPassVipMembers.userId,   userId),
-        eq(fanPassVipMembers.seasonId, seasonId),
-      ),
-    });
-    return !!row;
-  } catch {
-    return false;
-  }
 }
 
 export async function getSubscriptionPrice(
@@ -46,8 +31,10 @@ export async function getSubscriptionPrice(
   });
   if (!creator) throw new Error("Creator not found");
 
-  const basePriceCents = tier === "vip" ? creator.vipPrice : creator.standardPrice;
-  const basePrice = basePriceCents != null ? Number(basePriceCents) / 100 : 0;
+  const basePriceCents = tier === "vip"
+    ? Math.round(Number(creator.vipPrice) * 100)
+    : Number(creator.standardPrice);
+  const basePrice = basePriceCents;
 
   // 2. Check if this creator is the active season's featured creator
   const activeSeason = await db.query.fanPassSeasons.findFirst({
@@ -60,6 +47,7 @@ export async function getSubscriptionPrice(
     return {
       basePrice,
       finalPrice: basePrice,
+      finalPriceUsd: basePrice / 100,
       discountApplied: false,
       discountPct: 0,
       discountReason: null,
@@ -72,6 +60,7 @@ export async function getSubscriptionPrice(
     return {
       basePrice,
       finalPrice: basePrice,
+      finalPriceUsd: basePrice / 100,
       discountApplied: false,
       discountPct: 0,
       discountReason: null,
@@ -80,11 +69,12 @@ export async function getSubscriptionPrice(
 
   // 4. Apply the VIP discount — same 20% used in the Overview tab preview
   const DISCOUNT_PCT = 20;
-  const finalPrice = Math.round(basePrice * (1 - DISCOUNT_PCT / 100) * 100) / 100;
+  const finalPrice = Math.round(basePrice * (1 - DISCOUNT_PCT / 100));
 
   return {
     basePrice,
     finalPrice,
+    finalPriceUsd: finalPrice / 100,
     discountApplied: true,
     discountPct: DISCOUNT_PCT,
     discountReason: `Fan Pass VIP discount on ${activeSeason.featuredCreatorName ?? "featured creator"}`,

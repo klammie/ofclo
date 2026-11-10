@@ -15,6 +15,14 @@ export async function POST(
   try {
     const { creatorId } = await params;
     const { standardPrice, vipPrice } = await req.json();
+    const standardCoins = Number(standardPrice);
+    const vipCoins = Number(vipPrice);
+    if (
+      !Number.isSafeInteger(standardCoins) || standardCoins < 0 ||
+      !Number.isSafeInteger(vipCoins) || vipCoins < 0
+    ) {
+      return NextResponse.json({ error: "Subscription prices must be non-negative whole coins" }, { status: 400 });
+    }
 
     // Verify agency manages this creator
     const [agency] = await db
@@ -46,8 +54,8 @@ export async function POST(
     await db
       .update(creators)
       .set({
-        standardPrice: standardPrice.toString(),
-        vipPrice: vipPrice.toString(),
+        standardPrice: standardCoins,
+        vipPrice: (vipCoins / 100).toFixed(2),
       })
       .where(eq(creators.id, creatorId));
 

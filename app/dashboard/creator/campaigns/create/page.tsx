@@ -1,12 +1,12 @@
 // app/dashboard/creator/campaigns/create/page.tsx
 import { requireRole } from "@/lib/auth/guard";
-import { CreateCampaignForm } from "@/components/campaigns/CreateCampaignForm";
+import { CreateCampaignButton } from "@/components/campaigns/CreateCampaignButton";
 
 export default async function CreateCampaignPage() {
-  const { user } = await requireRole("creator");
+  await requireRole("creator");
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 p-6">
+    <div className="min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900 p-6">
       <div className="max-w-3xl mx-auto">
         <div className="mb-8">
           <h1 className="text-4xl font-black text-white mb-2">
@@ -17,7 +17,7 @@ export default async function CreateCampaignPage() {
           </p>
         </div>
 
-        <CreateCampaignForm />
+        <CreateCampaignButton />
       </div>
     </div>
   );

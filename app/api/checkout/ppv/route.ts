@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { user, posts, ppvUnlocks } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-import { createCheckout, generateOrderId } from "@/lib/maxelpay";
+import { createCheckout, generateOrderId } from "@/lib/nowpayments";
 
 const WEBHOOK_BASE = process.env.NEXT_PUBLIC_URL!;
 
@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { session, user: authUser } = sessionData;
+  const { user: authUser } = sessionData;
 
   const { postId } = await req.json() as { postId: string };
 
@@ -37,13 +37,23 @@ export async function POST(req: NextRequest) {
   const orderId   = generateOrderId("ppv", authUser.id);
   const amountUsd = Number(post.ppvPrice);
 
-  await db.insert(ppvUnlocks).values({
-    userId:          authUser.id,
-    postId,
-    amountPaid:      amountUsd.toFixed(2),
-    maxelpayOrderId: orderId,
-    paymentStatus:   "initiated",
-  });
+  if (existing) {
+    await db.update(ppvUnlocks)
+      .set({
+        amountPaid: amountUsd.toFixed(2),
+        maxelpayOrderId: orderId,
+        paymentStatus: "initiated",
+      })
+      .where(eq(ppvUnlocks.id, existing.id));
+  } else {
+    await db.insert(ppvUnlocks).values({
+      userId:          authUser.id,
+      postId,
+      amountPaid:      amountUsd.toFixed(2),
+      maxelpayOrderId: orderId,
+      paymentStatus:   "initiated",
+    });
+  }
 
   const checkout = await createCheckout({
     orderId,

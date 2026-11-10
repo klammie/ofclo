@@ -7,8 +7,7 @@ import { generateUploadSasToken } from "@/lib/azure/sas";
 import { generateBlobName } from "@/lib/utils/file-validation";
 
 export async function POST(req: NextRequest) {
-  // Only creators can upload media
-  const { session, error } = await assertRole(req, "creator");
+  const { session, error } = await assertRole(req, "admin", "creator", "agency");
   if (error) return error;
 
   try {

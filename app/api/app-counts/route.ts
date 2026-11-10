@@ -19,7 +19,7 @@ export async function GET() {
 
   try {
     // Single query — both counts in one round trip
-    const result = await db.execute<{
+    const result = await db.all<{
       msg_count:   number;
       notif_count: number;
     }>(sql`
@@ -35,17 +35,17 @@ export async function GET() {
           FROM conversations
           WHERE participant1_id = ${userId}
              OR participant2_id = ${userId}
-        ), 0)::int AS msg_count,
+        ), 0) AS msg_count,
 
         COALESCE((
           SELECT COUNT(*)
           FROM notifications
           WHERE user_id = ${userId}
             AND is_read = false
-        ), 0)::int AS notif_count
+        ), 0) AS notif_count
     `);
 
-    const row = result.rows[0];
+      const row = result[0];
 
     return NextResponse.json(
       {

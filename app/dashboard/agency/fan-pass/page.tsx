@@ -1,12 +1,19 @@
 import { auth } from "@/lib/auth";
+import { db } from "@/db";
+import { agencies } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import AgencyFanPassDashboard from "@/components/agency/fan-pass/AgencyFanPassDashboard";
 
-// TODO: add a proper agency role check against your agency membership table
 async function assertAgencyRole(userId: string) {
-  // e.g. check db.query.agencyMembers...
-  return true;
+  const [agency] = await db
+    .select({ id: agencies.id })
+    .from(agencies)
+    .where(eq(agencies.userId, userId))
+    .limit(1);
+
+  return Boolean(agency);
 }
 
 export default async function AgencyFanPassPage() {

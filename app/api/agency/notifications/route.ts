@@ -3,8 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { agencies } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { agencies, agencyCreators, creators, notifications } from "@/db/schema";
+import { eq, sql, and, inArray } from "drizzle-orm";
 import { getAgencyNotifications } from "@/lib/queries/agency";
 
 export async function GET(req: NextRequest) {
@@ -26,9 +26,56 @@ export async function GET(req: NextRequest) {
   try {
     const data = await getAgencyNotifications(agency.id, limit, cursor);
     return NextResponse.json(data);
-  } catch (e: any) {
-    console.error("[GET /api/agency/notifications]", e?.message);
+  } catch (error) {
+    console.error("[GET /api/agency/notifications]", error);
     return NextResponse.json({ error: "Server error" }, { status: 500 });
+  }
+}
+
+// Lightweight endpoint for just unread count - optimized for polling
+export async function HEAD() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return new Response(null, { status: 401 });
+
+  const [agency] = await db
+    .select()
+    .from(agencies)
+    .where(eq(agencies.userId, session.user.id))
+    .limit(1);
+
+  if (!agency) return new Response(null, { status: 404 });
+
+  try {
+    // Optimized single query for unread count
+    const managedCreators = await db
+      .select({ creatorUserId: creators.userId })
+      .from(agencyCreators)
+      .innerJoin(creators, eq(creators.id, agencyCreators.creatorId))
+      .where(eq(agencyCreators.agencyId, agency.id));
+
+    if (managedCreators.length === 0) {
+      return new Response(null, { status: 200, headers: { 'X-Unread-Count': '0' } });
+    }
+
+    const creatorUserIds = managedCreators.map((c) => c.creatorUserId);
+    
+    const [unreadResult] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(notifications)
+      .where(
+        and(
+          inArray(notifications.userId, creatorUserIds),
+          eq(notifications.isRead, false)
+        )
+      );
+
+    return new Response(null, { 
+      status: 200, 
+      headers: { 'X-Unread-Count': String(unreadResult?.count ?? 0) } 
+    });
+  } catch {
+    console.error("[HEAD /api/agency/notifications] Failed to count unread notifications");
+    return new Response(null, { status: 500 });
   }
 }
 
@@ -41,13 +88,11 @@ export async function POST(req: NextRequest) {
   if (!notificationId) return NextResponse.json({ error: "notificationId required" }, { status: 400 });
 
   try {
-    const { notifications } = await import("@/db/schema");
-    const { eq } = await import("drizzle-orm");
     await db.update(notifications)
       .set({ isRead: true, readAt: new Date() })
       .where(eq(notifications.id, notificationId));
     return NextResponse.json({ success: true });
-  } catch (e: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to mark read" }, { status: 500 });
   }
 }

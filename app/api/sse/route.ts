@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
                       THEN ${conversations.unreadCountUser1}
                       ELSE ${conversations.unreadCountUser2}
                     END
-                  ), 0)::int`,
+                  ), 0)`,
               })
               .from(conversations)
               .where(
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
                 )
               ),
             db
-              .select({ count: sql<number>`count(*)::int` })
+              .select({ count: sql<number>`count(*)` })
               .from(notifications)
               .where(
                 and(

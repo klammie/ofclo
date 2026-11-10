@@ -3,30 +3,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-
-const V      = "#7c3aed";
-const P      = "#ef3976";
-const GRAD   = `linear-gradient(135deg, ${V}, ${P})`;
-const CARD   = "#1a1635";
-const BORDER = "rgba(124,58,237,0.18)";
-const TEXT   = "#f0eaff";
-const MUTED  = "rgba(240,234,255,0.45)";
-
-const PLACEHOLDER_GRADS = [
-  "linear-gradient(135deg,#7c3aed,#ef3976)",
-  "linear-gradient(135deg,#0ea5e9,#7c3aed)",
-  "linear-gradient(135deg,#f59e0b,#ef3976)",
-  "linear-gradient(135deg,#4ade80,#06b6d4)",
-];
-function placeholderGrad(id: string) {
-  return PLACEHOLDER_GRADS[
-    id.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % PLACEHOLDER_GRADS.length
-  ];
-}
+import { AlertCircle, BadgeCheck, Loader2, LogIn, MessageSquare, Settings } from "lucide-react";
 
 function fmt(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `${(n / 1_000).toFixed(1)}k`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
   return String(n);
 }
 
@@ -36,145 +17,170 @@ interface CreatorCardProps {
 
 export function CreatorCard({ creator }: CreatorCardProps) {
   const [isImpersonating, setIsImpersonating] = useState(false);
-
+  const [error, setError] = useState<string | null>(null);
   const unreadMessages = Number(creator.unread_messages ?? 0);
+  const hasUnread = unreadMessages > 0;
 
   async function handleImpersonate() {
     setIsImpersonating(true);
+    setError(null);
     try {
       const res = await fetch("/api/agency/impersonate", {
-        method:  "POST",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ creatorUserId: creator.creator_user_id }),
+        body: JSON.stringify({ creatorUserId: creator.creator_user_id }),
       });
       if (!res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Failed to impersonate");
       }
       const data = await res.json();
+      // Hard navigation on purpose: the role switch requires a full
+      // server-state reload (session, cookies, RSC cache).
       window.location.href = data.redirectTo ?? "/dashboard/creator";
-    } catch (error: any) {
-      alert(error.message ?? "Failed to impersonate creator");
+    } catch (err: any) {
+      setError(err.message ?? "Failed to impersonate creator");
       setIsImpersonating(false);
     }
   }
 
   return (
     <div
-      className="rounded-[20px] border overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5"
-      style={{
-        background:  CARD,
-        borderColor: unreadMessages > 0 ? "rgba(56,189,248,0.4)" : BORDER,
-        boxShadow:   unreadMessages > 0 ? "0 0 20px rgba(56,189,248,0.08)" : "none",
-        fontFamily:  "'Be Vietnam Pro', sans-serif",
-      }}
+      className={`group flex flex-col overflow-hidden rounded-xl border bg-zinc-900/60 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/15 ${
+        hasUnread ? "border-pink-500/30" : "border-white/6"
+      }`}
     >
-      {/* Top accent */}
-      <div className="h-0.5" style={{ background: GRAD }} />
-
-      {/* Header */}
-      <div className="flex items-center gap-3 p-4 pb-3">
-        {/* Avatar */}
-        <div
-          className="size-14 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center font-black text-white text-[18px]"
-          style={{
-            background: creator.avatar_url ? "transparent" : placeholderGrad(creator.creator_id),
-            border:     `2px solid ${V}50`,
-          }}
-        >
-          {creator.avatar_url
-            ? <img src={creator.avatar_url} className="size-full object-cover" alt={creator.creator_name} />
-            : creator.creator_name?.charAt(0).toUpperCase()
-          }
+      {/* ── Header ─────────────────────────────────────────────────────── */}
+      <div className="flex items-center gap-3 p-4">
+        {/* Avatar with unread dot */}
+        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-white/6">
+          {creator.avatar_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={creator.avatar_url}
+              alt={creator.creator_name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-base font-semibold text-zinc-300">
+              {creator.creator_name?.charAt(0).toUpperCase()}
+            </div>
+          )}
+          {hasUnread && (
+            <span
+              aria-hidden
+              className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-pink-500 ring-2 ring-zinc-900"
+            />
+          )}
         </div>
 
         {/* Name + username */}
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <p className="text-[14px] font-black truncate" style={{ color: TEXT }}>
-              {creator.creator_name}
-            </p>
-            {creator.is_verified && (
-              <svg className="size-4 flex-shrink-0" viewBox="0 0 20 20" fill="#38bdf8">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z"/>
-              </svg>
-            )}
+            <p className="truncate text-sm font-semibold text-white">{creator.creator_name}</p>
+            {creator.is_verified && <BadgeCheck className="h-4 w-4 shrink-0 text-sky-400" />}
           </div>
-          <p className="text-[11px]" style={{ color: MUTED }}>@{creator.username}</p>
+          <p className="truncate text-xs text-zinc-500">@{creator.username}</p>
         </div>
 
-        {/* Impersonate button */}
+        {/* Impersonate */}
         <button
           onClick={handleImpersonate}
           disabled={isImpersonating}
           title="Log in as this creator"
-          className="flex-shrink-0 size-9 rounded-xl flex items-center justify-center transition-all hover:opacity-80"
-          style={{ background: "rgba(124,58,237,0.1)", border: `1px solid ${BORDER}`, color: TEXT }}
+          aria-label={`Log in as ${creator.creator_name}`}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/6 bg-white/3 text-zinc-400 transition-colors hover:border-pink-500/40 hover:bg-pink-500/10 hover:text-pink-400 disabled:opacity-60"
         >
           {isImpersonating ? (
-            <svg className="animate-spin size-4" viewBox="0 0 24 24" fill="none">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="white" strokeWidth="4"/>
-              <path className="opacity-75" fill="white" d="M4 12a8 8 0 018-8v8H4z"/>
-            </svg>
-          ) : "👤"}
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <LogIn className="h-4 w-4" />
+          )}
         </button>
       </div>
 
-      {/* Stats grid */}
-      <div className="grid grid-cols-2 gap-2 px-4 pb-3">
-        <div className="rounded-[14px] border p-3" style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
-          <p className="text-[9px] font-black uppercase tracking-widest mb-1" style={{ color: MUTED }}>Subscribers</p>
-          <p className="text-[18px] font-black" style={{ color: TEXT }}>{fmt(Number(creator.active_subscribers ?? 0))}</p>
-        </div>
+      {/* ── Stats grid ─────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-2 gap-2 px-4 pb-4">
+        <StatTile label="Subscribers" value={fmt(Number(creator.active_subscribers ?? 0))} />
+        <StatTile label="Unread DMs" value={fmt(unreadMessages)} highlight={hasUnread} />
+        <StatTile
+          label="Revenue"
+          value={`$${parseFloat(creator.total_revenue ?? "0").toLocaleString()}`}
+          tone="emerald"
+        />
+        <StatTile
+          label="Pricing"
+          value={`${Math.round(Number(creator.standard_price ?? 0))} / ${Math.round(Number(creator.vip_price ?? 0) * 100)} coins`}
+        />
+      </div>
 
-        {/* Unread messages — replaces post count, highlighted when > 0 */}
+      {/* ── Inline error (replaces blocking alert()) ───────────────────── */}
+      {error && (
         <div
-          className="rounded-[14px] border p-3"
-          style={{
-            background:  unreadMessages > 0 ? "rgba(56,189,248,0.08)" : "rgba(255,255,255,0.02)",
-            borderColor: unreadMessages > 0 ? "rgba(56,189,248,0.3)" : BORDER,
-          }}
+          role="alert"
+          className="mx-4 mb-3 flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
         >
-          <p className="text-[9px] font-black uppercase tracking-widest mb-1"
-            style={{ color: unreadMessages > 0 ? "#38bdf8" : MUTED }}>
-            Unread DMs
-          </p>
-          <div className="flex items-center gap-1.5">
-            <p className="text-[18px] font-black"
-              style={{ color: unreadMessages > 0 ? "#38bdf8" : TEXT }}>
-              {fmt(unreadMessages)}
-            </p>
-            {unreadMessages > 0 && (
-              <span className="text-[14px] animate-pulse">💬</span>
-            )}
-          </div>
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{error}</span>
         </div>
+      )}
 
-        <div className="rounded-[14px] border p-3" style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
-          <p className="text-[9px] font-black uppercase tracking-widest mb-1" style={{ color: MUTED }}>Revenue</p>
-          <p className="text-[18px] font-black" style={{ color: "#4ade80" }}>
-            ${parseFloat(creator.total_revenue ?? "0").toLocaleString()}
-          </p>
-        </div>
-
-        <div className="rounded-[14px] border p-3" style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
-          <p className="text-[9px] font-black uppercase tracking-widest mb-1" style={{ color: MUTED }}>Pricing</p>
-          <p className="text-[13px] font-black" style={{ color: TEXT }}>
-            ${creator.standard_price ?? "–"} / ${creator.vip_price ?? "–"}
-          </p>
+      {/* ── Manage ─────────────────────────────────────────────────────── */}
+      <div className="mt-auto px-4 pb-4">
+        <div className="grid grid-cols-2 gap-2">
+          <Link
+            href={`/dashboard/agency/creators/${creator.creator_id}`}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-pink-500 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-pink-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
+          >
+            <Settings className="h-4 w-4" />
+            Manage
+          </Link>
+          <Link
+            href={`/dashboard/agency/messages?creator=${creator.creator_user_id}`}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/1 bg-white/3 py-2.5 text-sm font-semibold text-zinc-200 transition-colors hover:border-pink-500/40 hover:bg-pink-500/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
+          >
+            <MessageSquare className="h-4 w-4" />
+            Messages
+          </Link>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Manage button */}
-      <div className="px-4 pb-4">
-        <Link
-          href={`/dashboard/agency/creators/${creator.creator_id}`}
-          className="w-full py-2.5 rounded-xl text-[12px] font-black text-white flex items-center justify-center gap-2 transition-all hover:opacity-90"
-          style={{ background: GRAD, boxShadow: "0 4px 14px rgba(124,58,237,0.3)" }}
-        >
-          ⚙️ Manage Creator
-        </Link>
-      </div>
+function StatTile({
+  label,
+  value,
+  highlight = false,
+  tone = "default",
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+  tone?: "default" | "emerald";
+}) {
+  return (
+    <div
+      className={`rounded-lg border p-3 ${
+        highlight
+          ? "border-pink-500/30 bg-pink-500/[0.07]"
+          : "border-white/6 bg-white/2"
+      }`}
+    >
+      <p
+        className={`text-[10px] font-medium uppercase tracking-wide ${
+          highlight ? "text-pink-400" : "text-zinc-500"
+        }`}
+      >
+        {label}
+      </p>
+      <p
+        className={`mt-1 text-lg font-semibold tabular-nums ${
+          tone === "emerald" ? "text-emerald-400" : highlight ? "text-pink-400" : "text-white"
+        }`}
+      >
+        {value}
+      </p>
     </div>
   );
 }

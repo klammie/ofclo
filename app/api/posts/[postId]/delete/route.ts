@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
-import { posts, creators, agencies, agencyCreators } from "@/db/schema";
+import { posts, scheduledPosts, creators, agencies, agencyCreators } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 
 export async function DELETE(
@@ -64,7 +64,11 @@ export async function DELETE(
       }
     }
 
-    // Delete post
+    // Remove the linked schedule record before deleting its referenced post.
+    await db
+      .delete(scheduledPosts)
+      .where(eq(scheduledPosts.publishedPostId, postId));
+
     await db.delete(posts).where(eq(posts.id, postId));
 
     return NextResponse.json({ success: true });

@@ -6,7 +6,7 @@ import { assertRole } from "@/lib/auth/guard";
 import { deleteBlob } from "@/lib/azure";
 import { db } from "@/db";
 import { posts } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 export async function DELETE(req: NextRequest) {
   const { session, error } = await assertRole(req, "creator", "admin");
@@ -39,14 +39,8 @@ export async function DELETE(req: NextRequest) {
     // Delete from Azure
     await deleteBlob(container, blobName);
 
-    // Optional: Also check if this blob is referenced in posts table
-    // and clean up the reference
-    const blobUrl = `https://${process.env.AZURE_STORAGE_ACCOUNT_NAME}.blob.core.windows.net/${container}/${blobName}`;
-    
-    await db
-      .update(posts)
-      .set({ mediaUrl: null, updatedAt: new Date() })
-      .where(eq(posts.mediaUrl, blobUrl));
+    // Note: The posts table has mediaUrl as notNull, so we cannot set it to null
+    // Posts referencing this blob should be handled separately if needed
 
     return NextResponse.json({ success: true });
 

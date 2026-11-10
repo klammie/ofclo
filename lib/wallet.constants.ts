@@ -1,0 +1,1 @@
+export const MIN_CRYPTO_COIN_PURCHASE_CENTS = 2000;

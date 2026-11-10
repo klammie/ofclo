@@ -1,0 +1,55 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1790863310738,
+      "tag": "0000_workable_blazing_skull",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1791240497168,
+      "tag": "0001_redundant_warpath",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1791315181029,
+      "tag": "0002_add_two_factor_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1792774089567,
+      "tag": "0003_ppv_coins_and_gifts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1793739964000,
+      "tag": "0004_vip_fan_pass_shop_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1794234557035,
+      "tag": "0005_lush_iron_patriot",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794238484681,
+      "tag": "0006_clean_skreet",
+      "breakpoints": true
+    }
+  ]
+}

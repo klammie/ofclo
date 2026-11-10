@@ -1,14 +1,14 @@
 // app/api/messages/unread-count/route.ts
 // Uses conversations table so count always matches ConversationList badges
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { conversations } from "@/db/schema";
 import { or, eq, sql } from "drizzle-orm";
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return NextResponse.json({ count: 0 });
 
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
                 THEN ${conversations.unreadCountUser1}
               ELSE ${conversations.unreadCountUser2}
             END
-          ), 0)::int
+          ), 0)
         `,
       })
       .from(conversations)

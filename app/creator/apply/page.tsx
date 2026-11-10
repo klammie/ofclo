@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/app/lib/auth";
 import { headers } from "next/headers";
-import { CreatorApplicationForm } from "@/components/creator-application-form";
+import { CreatorApplicationForm } from "@/components/creator/CreatorApplicationForm";
 import { getMyCreatorAccount } from "@/actions/creator-actions";
 
 export default async function ApplyCreatorPage() {
@@ -35,7 +35,7 @@ export default async function ApplyCreatorPage() {
             Start earning by sharing exclusive content with your subscribers
           </p>
         </div>
-        <CreatorApplicationForm />
+        <CreatorApplicationForm userId={session.user.id} userName={session.user.name} />
       </div>
     </div>
   );

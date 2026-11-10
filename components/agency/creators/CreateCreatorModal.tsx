@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState, useCallback, useRef } from "react";
 
 const V      = "#7c3aed";
@@ -109,7 +110,7 @@ function ImageUploader({
       >
         {value ? (
           <>
-            <img src={value} className="w-full h-full object-cover" alt="" />
+            <Image src={value} className="w-full h-full object-cover" alt="" />
             {/* Remove button */}
             <button
               onClick={(e) => { e.stopPropagation(); onChange(""); }}
@@ -176,7 +177,7 @@ function StepBar({ current }: { current: number }) {
         const active = current === s.n;
         return (
           <div key={s.n} className="flex items-center flex-1 min-w-0">
-            <div className="flex flex-col items-center gap-1 flex-shrink-0">
+            <div className="flex flex-col items-center gap-1 shrink-0">
               <div className="size-7 rounded-full flex items-center justify-center text-[11px] font-black border-2 transition-all"
                 style={{
                   background:  done ? "#22c55e" : active ? GRAD : "transparent",
@@ -290,9 +291,9 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
           animation:   "popIn 0.25s cubic-bezier(0.175,0.885,0.32,1.275)",
         }}>
 
-        <div className="h-1 flex-shrink-0" style={{ background: GRAD }} />
+        <div className="h-1 shrink-0" style={{ background: GRAD }} />
 
-        <div className="flex items-center justify-between px-5 py-4 border-b flex-shrink-0"
+        <div className="flex items-center justify-between px-5 py-4 border-b shrink-0"
           style={{ borderColor: BORDER, background: SURF }}>
           <div>
             <h2 className="text-[15px] font-black" style={{ color: TEXT }}>Create New Creator</h2>
@@ -303,7 +304,7 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
             style={{ background: "rgba(255,255,255,0.05)", color: MUTED }}>✕</button>
         </div>
 
-        <div className="px-5 py-4 border-b flex-shrink-0" style={{ borderColor: BORDER, background: SURF }}>
+        <div className="px-5 py-4 border-b shrink-0" style={{ borderColor: BORDER, background: SURF }}>
           <StepBar current={step} />
         </div>
 
@@ -342,7 +343,7 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
               <div className="flex items-start gap-3 p-3.5 rounded-xl border"
                 style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
                 <button onClick={() => setSendEmail(!sendEmail)}
-                  className="relative inline-flex items-center h-6 w-11 rounded-full mt-0.5 flex-shrink-0 transition-all"
+                  className="relative inline-flex items-center h-6 w-11 rounded-full mt-0.5 shrink-0 transition-all"
                   style={{ background: sendEmail ? GRAD : "rgba(124,58,237,0.15)" }}>
                   <span className="inline-block size-4 rounded-full bg-white shadow-sm transition-transform"
                     style={{ transform: sendEmail ? "translateX(22px)" : "translateX(2px)" }} />
@@ -416,7 +417,7 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
                   <div className="size-14 rounded-full overflow-hidden border-2 flex items-center justify-center font-black text-white text-[18px]"
                     style={{ borderColor: CARD, background: avatarUrl ? "transparent" : GRAD }}>
                     {avatarUrl
-                      ? <img src={avatarUrl} className="size-full object-cover" alt="" />
+                      ? <Image src={avatarUrl} className="size-full object-cover" alt="" />
                       : name.charAt(0).toUpperCase() || "?"
                     }
                   </div>
@@ -456,30 +457,30 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
             <>
               <div>
                 <h3 className="text-[14px] font-black" style={{ color: TEXT }}>Subscription Pricing</h3>
-                <p className="text-[11px] mt-0.5" style={{ color: MUTED }}>Set monthly prices. Leave blank for free.</p>
+                <p className="text-[11px] mt-0.5" style={{ color: MUTED }}>Set prices in coins per month. 100 coins = $1. Leave blank for free.</p>
               </div>
 
-              <Field label="Standard Price ($/month)">
+              <Field label="Standard Price (coins/month)">
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] font-black" style={{ color: MUTED }}>$</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] font-black" style={{ color: MUTED }}>🪙</span>
                   <input type="number" value={standardPrice} onChange={(e) => setStandardPrice(e.target.value)}
-                    placeholder="9.99" min="0" step="0.01"
+                    placeholder="999" min="0" step="1"
                     className="w-full rounded-xl border pl-8 pr-3.5 py-2.5 text-[13px] outline-none"
                     style={inputStyle} />
                 </div>
               </Field>
 
-              <Field label="VIP Price ($/month)">
+              <Field label="VIP Price (coins/month)">
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] font-black" style={{ color: MUTED }}>$</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] font-black" style={{ color: MUTED }}>🪙</span>
                   <input type="number" value={vipPrice} onChange={(e) => setVipPrice(e.target.value)}
-                    placeholder="24.99" min="0" step="0.01"
+                    placeholder="2499" min="0" step="1"
                     className="w-full rounded-xl border pl-8 pr-3.5 py-2.5 text-[13px] outline-none"
                     style={inputStyle} />
                 </div>
               </Field>
 
-              <div className="rounded-[16px] border px-4 py-3"
+              <div className="rounded-3xl border px-4 py-3"
                 style={{ background: "rgba(124,58,237,0.06)", borderColor: "rgba(124,58,237,0.2)" }}>
                 <p className="text-[11px]" style={{ color: MUTED }}>
                   💡 VIP subscribers get exclusive content, longer videos, priority DMs and custom requests.
@@ -497,12 +498,12 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
               </div>
 
               <div className="flex flex-col gap-3">
-                <div className="rounded-[16px] border p-4" style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
+                <div className="rounded-3xl border p-4" style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
                   <p className="text-[9px] font-black uppercase tracking-widest mb-3" style={{ color: MUTED }}>Account</p>
                   <div className="flex items-center gap-3 mb-3">
-                    <div className="size-12 rounded-full overflow-hidden flex items-center justify-center font-black text-white text-[16px] flex-shrink-0"
+                    <div className="size-12 rounded-full overflow-hidden flex items-center justify-center font-black text-white text-[16px] shrink-0"
                       style={{ background: avatarUrl ? "transparent" : GRAD }}>
-                      {avatarUrl ? <img src={avatarUrl} className="size-full object-cover" alt="" /> : name.charAt(0).toUpperCase()}
+                      {avatarUrl ? <Image src={avatarUrl} className="size-full object-cover" alt="" /> : name.charAt(0).toUpperCase()}
                     </div>
                     <div>
                       <p className="text-[14px] font-black" style={{ color: TEXT }}>{name}</p>
@@ -513,25 +514,25 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
                   {bio && <p className="text-[11px]" style={{ color: MUTED }}>{bio}</p>}
                 </div>
 
-                <div className="rounded-[16px] border p-4" style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
+                <div className="rounded-3xl border p-4" style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
                   <p className="text-[9px] font-black uppercase tracking-widest mb-2" style={{ color: MUTED }}>Pricing</p>
                   <div className="flex gap-6">
                     <div>
                       <p className="text-[9px] font-bold uppercase" style={{ color: MUTED }}>Standard</p>
                       <p className="text-[15px] font-black" style={{ color: TEXT }}>
-                        {standardPrice ? `$${Number(standardPrice).toFixed(2)}/mo` : "Free"}
+                        {standardPrice ? `${Math.round(Number(standardPrice))} coins/mo` : "Free"}
                       </p>
                     </div>
                     <div>
                       <p className="text-[9px] font-bold uppercase" style={{ color: MUTED }}>VIP</p>
                       <p className="text-[15px] font-black" style={{ color: TEXT }}>
-                        {vipPrice ? `$${Number(vipPrice).toFixed(2)}/mo` : "Not set"}
+                        {vipPrice ? `${Math.round(Number(vipPrice))} coins/mo` : "Not set"}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="rounded-[16px] border px-4 py-3 flex items-center gap-3"
+                <div className="rounded-3xl border px-4 py-3 flex items-center gap-3"
                   style={{
                     background:  sendEmail ? "rgba(34,197,94,0.07)" : "rgba(239,57,118,0.06)",
                     borderColor: sendEmail ? "rgba(34,197,94,0.25)" : "rgba(239,57,118,0.2)",
@@ -558,7 +559,7 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
         </div>
 
         {/* Nav */}
-        <div className="flex items-center gap-3 px-5 py-4 border-t flex-shrink-0"
+        <div className="flex items-center gap-3 px-5 py-4 border-t shrink-0"
           style={{ borderColor: BORDER }}>
           {step === 1 ? (
             <button onClick={onClose}
@@ -574,7 +575,7 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
             </button>
           )}
 
-          <div className="flex-shrink-0 text-[10px] font-bold" style={{ color: MUTED }}>
+          <div className="shrink-0 text-[10px] font-bold" style={{ color: MUTED }}>
             {step} / {STEPS.length}
           </div>
 

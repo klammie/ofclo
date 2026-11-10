@@ -1,10 +1,25 @@
 "use client";
-
 import { useState, useEffect } from "react";
 import Image from "next/image";
 
-export function CommentSection({ postId, currentUserId, onCommentAdded }) {
-  const [comments, setComments] = useState([]);
+interface Comment {
+  id: string;
+  content: string;
+  user_name: string;
+  username: string;
+  avatar_url?: string;
+  equipped_badges?: { id: string; name: string; icon: string; rarity: string }[];
+  created_at: string;
+}
+
+interface CommentSectionProps {
+  postId: string;
+  currentUserId?: string;
+  onCommentAdded?: () => void;
+}
+
+export function CommentSection({ postId, currentUserId, onCommentAdded }: CommentSectionProps) {
+  const [comments, setComments] = useState<Comment[]>([]);
   const [newComment, setNewComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -25,11 +40,11 @@ export function CommentSection({ postId, currentUserId, onCommentAdded }) {
     }
   }
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!newComment.trim() || isSubmitting) return;
-
     setIsSubmitting(true);
+
     try {
       const response = await fetch(`/api/posts/${postId}/comments`, {
         method: "POST",
@@ -42,7 +57,7 @@ export function CommentSection({ postId, currentUserId, onCommentAdded }) {
       const data = await response.json();
       setComments([data.comment, ...comments]);
       setNewComment("");
-      onCommentAdded();
+      onCommentAdded?.();
     } catch (error) {
       console.error("Comment error:", error);
       alert("Failed to post comment");
@@ -92,7 +107,7 @@ export function CommentSection({ postId, currentUserId, onCommentAdded }) {
   );
 }
 
-function CommentItem({ comment }) {
+function CommentItem({ comment }: { comment: Comment }) {
   const timeAgo = getTimeAgo(new Date(comment.created_at));
 
   return (
@@ -113,6 +128,11 @@ function CommentItem({ comment }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <span className="font-semibold text-white text-sm">{comment.user_name}</span>
+            {(comment.equipped_badges ?? []).map((badge) => (
+              <span key={badge.id} role="img" aria-label={badge.name} title={badge.name} className="mr-1">
+                {badge.icon}
+              </span>
+            ))}
             <span className="text-gray-500 text-xs">@{comment.username}</span>
             <span className="text-gray-600 text-xs">· {timeAgo}</span>
           </div>
@@ -125,6 +145,7 @@ function CommentItem({ comment }) {
 
 function getTimeAgo(date: Date): string {
   const diffInSeconds = Math.floor((new Date().getTime() - date.getTime()) / 1000);
+
   if (diffInSeconds < 60) return "just now";
   if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}m`;
   if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}h`;

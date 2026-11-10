@@ -1,14 +1,13 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import type { WeeklyTaskBundle, RewardWindow, AssignedTask, WindowedReward } from "@/lib/types";
+import type { DailyTaskBundle, RewardWindow, AssignedTask } from "@/lib/types";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const P    = "#ef3976";
 const V    = "#7c3aed";
 const GRAD = `linear-gradient(135deg, ${V} 0%, ${P} 100%)`;
 const CARD = "#1a1635";
-const SURF = "#13112b";
 const BORDER = "rgba(124,58,237,0.2)";
 const TEXT = "#f0eaff";
 const MUTED = "rgba(240,234,255,0.5)";
@@ -20,13 +19,13 @@ const RARITY_COLORS = {
   legendary: "#fbbf24",
 };
 
-// ─── Time until week resets ───────────────────────────────────────────────────
+// ─── Time until the daily task reset ─────────────────────────────────────────
 
-function useWeekCountdown(weekEndDate: string): string {
+function useDayCountdown(dayEndDate: string): string {
   const [label, setLabel] = useState("");
   useEffect(() => {
     const tick = () => {
-      const diff = new Date(weekEndDate).getTime() - Date.now();
+      const diff = new Date(dayEndDate).getTime() - Date.now();
       if (diff <= 0) { setLabel("Resetting…"); return; }
       const h = Math.floor(diff / 3600000);
       const m = Math.floor((diff % 3600000) / 60000);
@@ -35,11 +34,11 @@ function useWeekCountdown(weekEndDate: string): string {
     tick();
     const id = setInterval(tick, 30000);
     return () => clearInterval(id);
-  }, [weekEndDate]);
+  }, [dayEndDate]);
   return label;
 }
 
-// ─── Weekly task card ─────────────────────────────────────────────────────────
+// ─── Daily task card ──────────────────────────────────────────────────────────
 
 function TaskCard({ task, onComplete, isCompleting }: {
   task: AssignedTask;
@@ -50,7 +49,7 @@ function TaskCard({ task, onComplete, isCompleting }: {
   const isStreak   = task.type === "streak";
 
   return (
-    <div className="rounded-[16px] border flex flex-col gap-3 overflow-hidden transition-all"
+    <div className="rounded-3xl border flex flex-col gap-3 overflow-hidden transition-all"
       style={{
         background: task.isCompleted ? "rgba(34,197,94,0.05)" : CARD,
         borderColor: task.isCompleted ? "rgba(34,197,94,0.3)" : isLocked ? "rgba(251,191,36,0.2)" : BORDER,
@@ -63,7 +62,7 @@ function TaskCard({ task, onComplete, isCompleting }: {
       <div className="px-4 pt-3 pb-4 flex flex-col gap-3">
         {/* Header */}
         <div className="flex items-start gap-3">
-          <div className="size-10 rounded-xl flex items-center justify-center text-[20px] flex-shrink-0"
+          <div className="size-10 rounded-xl flex items-center justify-center text-[20px] shrink-0"
             style={{ background: task.isCompleted ? "rgba(34,197,94,0.12)" : "rgba(124,58,237,0.1)" }}>
             {task.icon}
           </div>
@@ -82,7 +81,7 @@ function TaskCard({ task, onComplete, isCompleting }: {
             <p className="text-[11px] mt-0.5" style={{ color: MUTED }}>{task.description}</p>
           </div>
           {/* Rewards */}
-          <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
+          <div className="flex flex-col items-end gap-0.5 shrink-0">
             <span className="text-[10px] font-black" style={{ color: "#a78bfa" }}>+{task.xpReward} XP</span>
             {task.coinReward > 0 && <span className="text-[10px] font-black" style={{ color: "#fbbf24" }}>+{task.coinReward} 🪙</span>}
           </div>
@@ -143,7 +142,7 @@ function TaskCard({ task, onComplete, isCompleting }: {
 function RewardTrack({ window: rw, isVip, onClaim }: {
   window: RewardWindow;
   isVip: boolean;
-  onClaim: (rewardId: number) => void;
+  onClaim: (rewardId: number, seasonId: number) => void;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -178,7 +177,7 @@ function RewardTrack({ window: rw, isVip, onClaim }: {
             return (
               <div key={r.id} className={`flex items-center gap-4 relative transition-all duration-300 ${isCurrent ? "scale-[1.02]" : ""}`}>
                 {/* Level node */}
-                <div className="flex-shrink-0 size-16 rounded-2xl flex flex-col items-center justify-center border-2 z-10"
+                <div className="shrink-0 size-16 rounded-2xl flex flex-col items-center justify-center border-2 z-10"
                   style={{
                     background: isCurrent ? GRAD : isPast ? "rgba(34,197,94,0.1)" : CARD,
                     borderColor: isCurrent ? "transparent" : isPast ? "rgba(34,197,94,0.4)" : BORDER,
@@ -199,7 +198,7 @@ function RewardTrack({ window: rw, isVip, onClaim }: {
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-[12px] font-black" style={{ color: TEXT }}>{r.label}</p>
                       {/* Rarity badge */}
-                      <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full capitalize"
+                      <span className="text-[8px] font-black px-1.5 py-0.5 rounded-full capitalize"
                         style={{ background: rarityColor + "18", color: rarityColor, border: `1px solid ${rarityColor}30` }}>
                         {r.rarity}
                       </span>
@@ -218,13 +217,13 @@ function RewardTrack({ window: rw, isVip, onClaim }: {
                   </div>
 
                   {/* State indicator / claim */}
-                  <div className="flex-shrink-0">
+                  <div className="shrink-0">
                     {wr.isClaimed ? (
                       <div className="size-8 rounded-full bg-green-500/20 border border-green-500/40 flex items-center justify-center">
                         <span style={{ color: "#4ade80", fontSize: 12 }}>✓</span>
                       </div>
                     ) : canClaim ? (
-                      <button onClick={() => onClaim(r.id)}
+                      <button onClick={() => onClaim(r.id, r.seasonId)}
                         className="px-3 py-1.5 rounded-xl text-[11px] font-black text-white"
                         style={{ background: GRAD }}>
                         Claim
@@ -250,13 +249,13 @@ function RewardTrack({ window: rw, isVip, onClaim }: {
 // ─── MAIN EXPORT — WeeklyTasksPanel ──────────────────────────────────────────
 
 export function WeeklyTasksPanel() {
-  const [bundle, setBundle]       = useState<WeeklyTaskBundle | null>(null);
+  const [bundle, setBundle]       = useState<DailyTaskBundle | null>(null);
   const [rewardWindow, setWindow] = useState<RewardWindow | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [completing, setCompleting] = useState<number | null>(null);
   const [claiming, setClaiming]   = useState<number | null>(null);
   const [error, setError]         = useState<string | null>(null);
-  const countdown = useWeekCountdown(bundle?.weekEndDate ?? new Date().toISOString());
+  const countdown = useDayCountdown(bundle?.dayEndDate ?? new Date().toISOString());
 
   const fetchData = useCallback(async () => {
     setIsLoading(true);
@@ -299,13 +298,13 @@ export function WeeklyTasksPanel() {
     }
   }, [fetchData]);
 
-  const handleClaim = useCallback(async (rewardId: number) => {
+  const handleClaim = useCallback(async (rewardId: number, seasonId: number) => {
     setClaiming(rewardId);
     try {
-      const res = await fetch("/api/fan-pass/rewards", {
+      const res = await fetch("/api/fan-pass/rewards/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rewardId }),
+        body: JSON.stringify({ rewardId, seasonId }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
       await fetchData();
@@ -319,7 +318,7 @@ export function WeeklyTasksPanel() {
   if (isLoading) return (
     <div className="flex flex-col gap-4 animate-pulse">
       {[...Array(3)].map((_, i) => (
-        <div key={i} className="h-28 rounded-[16px]" style={{ background: CARD }} />
+        <div key={i} className="h-28 rounded-3xl" style={{ background: CARD }} />
       ))}
     </div>
   );
@@ -335,11 +334,11 @@ export function WeeklyTasksPanel() {
         </div>
       )}
 
-      {/* Weekly tasks */}
+      {/* Daily tasks */}
       {bundle && (
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-[15px] font-black" style={{ color: TEXT }}>Weekly Tasks</h3>
+            <h3 className="text-[15px] font-black" style={{ color: TEXT }}>Daily Tasks</h3>
             <span className="text-[11px] font-bold px-3 py-1 rounded-full"
               style={{ background: "rgba(124,58,237,0.1)", color: V }}>
               🔄 {countdown}

@@ -1,7 +1,6 @@
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getApplicationStatus } from "@/lib/creator-apply.service";
 import CreatorApplicationForm from "@/components/creator-apply/CreatorApplicationForm";
 
 export default async function ApplyCreatorPage() {

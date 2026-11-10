@@ -11,6 +11,18 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { toUserId, content, mediaType, mediaUrl, thumbnailUrl, isPpv, ppvPrice } = body;
+    const priceCents = Math.round(Number(ppvPrice) * 100);
+    if (
+      typeof toUserId !== "string" ||
+      !toUserId ||
+      (mediaType !== "image" && mediaType !== "video") ||
+      typeof mediaUrl !== "string" ||
+      !mediaUrl ||
+      !Number.isSafeInteger(priceCents) ||
+      priceCents <= 0
+    ) {
+      return NextResponse.json({ error: "A recipient, media file, and valid PPV price are required" }, { status: 400 });
+    }
 
     console.log("[Send PPV] Creating PPV message:", {
       fromUserId: session.user.id,
@@ -32,7 +44,7 @@ export async function POST(req: NextRequest) {
         mediaUrl,
         thumbnailUrl: thumbnailUrl || mediaUrl,
         isPpv: true,
-        ppvPrice: ppvPrice.toString(),
+        ppvPrice: (priceCents / 100).toFixed(2),
         isRead: false,
       })
       .returning();

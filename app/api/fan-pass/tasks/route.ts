@@ -1,5 +1,5 @@
 // ── app/api/fan-pass/tasks/route.ts ──────────────────────────────────────────
-// GET  → get weekly task bundle for current user
+// GET  → get daily task bundle for current user
 // POST → complete a task
 
 import { NextRequest, NextResponse } from "next/server";
@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import {
   getActiveSeason,
-  getWeeklyTasks,
+  getDailyTasks,
   completeTask,
   getOrCreateSeasonProgress,
 } from "@/lib/fan-pass.service";
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     if (!season) return NextResponse.json({ error: "No active season" }, { status: 404 });
 
     const progress = await getOrCreateSeasonProgress(session.user.id, season.id);
-    const bundle   = await getWeeklyTasks(session.user.id, season.id, progress.isVip);
+    const bundle   = await getDailyTasks(session.user.id, season.id, progress.isVip);
 
     return NextResponse.json({ bundle, season, progress });
   } catch (e) {
@@ -44,7 +44,13 @@ export async function POST(req: NextRequest) {
     const result = await completeTask(session.user.id, season.id, taskId);
     return NextResponse.json({ success: true, ...result });
   } catch (e: any) {
-    const statusMap: Record<string, number> = { ALREADY_COMPLETED: 409, NO_ASSIGNMENT: 404 };
+    const statusMap: Record<string, number> = {
+      ALREADY_COMPLETED: 409,
+      NO_ASSIGNMENT: 404,
+      TASK_NOT_ASSIGNED: 403,
+      TASK_NOT_FOUND: 404,
+      VIP_ONLY: 403,
+    };
     return NextResponse.json({ error: e.message }, { status: statusMap[e.message] ?? 500 });
   }
 }

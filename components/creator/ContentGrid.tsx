@@ -216,11 +216,11 @@ function PostCard({
     <div className="group relative bg-gray-900/50 backdrop-blur-sm rounded-xl overflow-hidden border border-white/10 hover:border-pink-500/50 transition-all duration-300">
       {/* Media Preview */}
       <div className="relative w-full aspect-square bg-gray-800">
-        {post.contentType === "image" ? (
+        {post.mediaType === "image" ? (
           post.thumbnailUrl || post.mediaUrl ? (
             <Image
               src={post.thumbnailUrl || post.mediaUrl}
-              alt={post.title}
+              alt={post.title || "Post"}
               fill
               className="object-cover"
             />
@@ -229,11 +229,11 @@ function PostCard({
               🖼️
             </div>
           )
-        ) : post.contentType === "video" ? (
+        ) : post.mediaType === "video" ? (
           post.thumbnailUrl ? (
             <Image
               src={post.thumbnailUrl}
-              alt={post.title}
+              alt={post.title || "Post"}
               fill
               className="object-cover"
             />
@@ -291,7 +291,7 @@ function PostCard({
         </div>
 
         {/* Video Indicator */}
-        {post.contentType === "video" && (
+        {post.mediaType === "video" && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="w-16 h-16 rounded-full bg-black/50 flex items-center justify-center">
               <div className="w-0 h-0 border-l-20 border-l-white border-y-12 border-y-transparent ml-1" />
@@ -333,12 +333,12 @@ function PostCard({
         </div>
 
         {/* Revenue (if PPV) */}
-        {post.isLocked && post.ppvPrice && post.revenue > 0 && (
+        {post.isLocked && post.ppvPrice && Number(post.revenue ?? 0) > 0 && (
           <div className="mt-3 pt-3 border-t border-white/10">
             <div className="flex items-center justify-between">
               <span className="text-gray-400 text-xs">Revenue</span>
               <span className="text-green-400 font-bold text-sm">
-                ${post.revenue.toFixed(2)}
+                ${Number(post.revenue ?? 0).toFixed(2)}
               </span>
             </div>
           </div>

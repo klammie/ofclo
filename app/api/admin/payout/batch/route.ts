@@ -6,7 +6,7 @@ import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { creators, user, payouts, creatorWallets } from "@/db/schema";
 import { eq, and, gte } from "drizzle-orm";
-import { initiatePayout, generateOrderId } from "@/lib/maxelpay";
+import { initiatePayout, generateOrderId, resolveCheapestNetwork } from "@/lib/nowpayments";
 
 const PLATFORM_FEE_RATE = 0.20;
 const MIN_PAYOUT = 10;
@@ -100,13 +100,15 @@ export async function POST(req: NextRequest) {
         })
         .returning();
 
-      // Initiate MaxelPay payout
+      const selectedNetwork = resolveCheapestNetwork(wallet.currency, wallet.network);
+
+      // Initiate NowPayments payout
       const result = await initiatePayout({
         payoutId: payoutRecord.id,
         amountUsd: netAmount,
         destinationAddress: wallet.address,
         currency: wallet.currency,
-        network: wallet.network,
+        network: selectedNetwork,
         creatorEmail: creatorUser.email,
         creatorName: creatorUser.name,
       });

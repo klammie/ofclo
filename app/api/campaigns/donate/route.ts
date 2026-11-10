@@ -2,8 +2,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
-import { campaigns, campaignDonations, topFanBadges, creators } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { campaigns, campaignDonations, topFanBadges } from "@/db/schema";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 export async function POST(req: NextRequest) {
   const { session, error } = await assertRole(req, "user", "creator", "agency");
@@ -61,38 +61,38 @@ export async function POST(req: NextRequest) {
       .returning();
 
     // Update campaign totals
-    const newCurrentAmount = parseFloat(campaign.currentAmount) + parseFloat(amount);
-    const newDonorCount = campaign.donorCount + 1;
+    const newCurrentAmount = Number(campaign.raisedAmount) + Number(amount);
+    const newDonorCount = campaign.pledgerCount + 1;
 
     await db
       .update(campaigns)
       .set({
-        currentAmount: newCurrentAmount.toString(),
-        donorCount: newDonorCount,
+        raisedAmount: newCurrentAmount.toFixed(2),
+        pledgerCount: newDonorCount,
         updatedAt: new Date(),
       })
       .where(eq(campaigns.id, campaignId));
 
-    // Check if this user is now the top donor
-    const totalDonated = await db.execute<{ total: string }>(sql`
-      SELECT COALESCE(SUM(amount::decimal), 0)::text as total
-      FROM ${campaignDonations}
-      WHERE campaign_id = ${campaignId} AND user_id = ${session.user.id}
-    `);
+    // Award the badge when this user is now the campaign's top donor.
+    const [totalDonated] = await db.select({
+      total: sql<number | string>`COALESCE(SUM(${campaignDonations.amount}), 0)`,
+    }).from(campaignDonations)
+      .where(and(
+        eq(campaignDonations.campaignId, campaignId),
+        eq(campaignDonations.userId, session.user.id),
+      ));
 
-    const userTotalDonated = parseFloat(totalDonated.rows[0].total);
-    const currentTopDonorAmount = parseFloat(campaign.topDonorAmount || "0");
+    const userTotalDonated = Number(totalDonated?.total ?? 0);
+    const [topDonor] = await db.select({
+      userId: campaignDonations.userId,
+      total: sql<number | string>`SUM(${campaignDonations.amount})`,
+    }).from(campaignDonations)
+      .where(eq(campaignDonations.campaignId, campaignId))
+      .groupBy(campaignDonations.userId)
+      .orderBy(desc(sql`SUM(${campaignDonations.amount})`))
+      .limit(1);
 
-    if (userTotalDonated > currentTopDonorAmount) {
-      // Update top donor
-      await db
-        .update(campaigns)
-        .set({
-          topDonorId: session.user.id,
-          topDonorAmount: userTotalDonated.toString(),
-        })
-        .where(eq(campaigns.id, campaignId));
-
+    if (topDonor?.userId === session.user.id) {
       // Award top fan badge
       await db
         .insert(topFanBadges)
@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
         })
         .onConflictDoNothing();
 
-      console.log(`[Campaign] New top donor: ${session.user.id} with $${userTotalDonated}`);
+      console.log(`[Campaign] Top donor: ${session.user.id} with $${userTotalDonated}`);
     }
 
     // Check if goal reached
@@ -115,8 +115,7 @@ export async function POST(req: NextRequest) {
       await db
         .update(campaigns)
         .set({
-          status: "completed",
-          completedAt: new Date(),
+          status: "funded",
         })
         .where(eq(campaigns.id, campaignId));
 

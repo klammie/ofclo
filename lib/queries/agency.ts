@@ -7,7 +7,7 @@ import {
   user, creators, agencies, messages,  subscriptions, agencyCreators, notifications,  posts, tips,
   transactions, profiles,
 } from "@/db/schema";
-import { eq, desc, count, sum, and, gte, sql } from "drizzle-orm";
+import { eq, desc, count, sum, and, gte, sql, inArray } from "drizzle-orm";
 import type {
   AgencyCreatorRow, StatItem, AgencyCommissionRow,
 } from "@/lib/types";
@@ -21,14 +21,8 @@ export async function getAgencyStats(agencyId: string): Promise<StatItem[]> {
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-  // Get agency commission rate
-  const [agency] = await db
-    .select({ commissionRate: agencies.commissionRate })
-    .from(agencies)
-    .where(eq(agencies.id, agencyId))
-    .limit(1);
-
-  const commissionRate = Number(agency?.commissionRate ?? 20) / 100;
+  // Get agency commission rate (defaulting to 20% as no column exists yet)
+  const commissionRate = 20 / 100;
 
   const [
     [{ totalRevenue }],
@@ -111,15 +105,10 @@ export async function getAgencyCreators(
   pageSize = 20
 ): Promise<{ creators: AgencyCreatorRow[]; total: number }> {
   const offset = (page - 1) * pageSize;
+  const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
 
-  // Get agency commission rate
-  const [agency] = await db
-    .select({ commissionRate: agencies.commissionRate })
-    .from(agencies)
-    .where(eq(agencies.id, agencyId))
-    .limit(1);
-
-  const commissionRate = Number(agency?.commissionRate ?? 20) / 100;
+  // Get agency commission rate (defaulting to 20% as no column exists yet)
+  const commissionRate = 20 / 100;
 
   // Get creators with aggregated stats
   const rows = await db
@@ -134,12 +123,12 @@ export async function getAgencyCreators(
            AND ${subscriptions.status} = 'active')
       `.as("active_subscribers"),
       // Aggregate this month's revenue
-      monthlyRevenue: sql<string>`
+      monthlyRevenue: sql<number>`
         (SELECT COALESCE(SUM(${tips.amount}), 0)
          FROM ${tips}
          WHERE ${tips.toCreatorId} = ${creators.id}
            AND ${tips.status} = 'completed'
-           AND ${tips.createdAt} >= NOW() - INTERVAL '30 days')
+           AND ${tips.createdAt} >= ${thirtyDaysAgo})
       `.as("monthly_revenue"),
     })
     .from(creators)
@@ -267,27 +256,23 @@ export async function getAgencyCreatorDetails(
 export async function getCommissionBreakdown(
   agencyId: string
 ): Promise<AgencyCommissionRow[]> {
-  const [agency] = await db
-    .select({ commissionRate: agencies.commissionRate })
-    .from(agencies)
-    .where(eq(agencies.id, agencyId))
-    .limit(1);
-
-  const commissionRate = Number(agency?.commissionRate ?? 20) / 100;
+  const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  // Get agency commission rate (defaulting to 20% as no column exists yet)
+  const commissionRate = 20 / 100;
 
   const rows = await db
     .select({
       creator: creators,
       user: user,
       profile: profiles,
-      monthlyRevenue: sql<string>`
+      monthlyRevenue: sql<number>`
         (SELECT COALESCE(SUM(amount), 0) FROM ${transactions}
          WHERE user_id IN (
            SELECT user_id FROM ${subscriptions}
            WHERE creator_id = ${creators.id}
              AND status = 'active'
          )
-         AND created_at >= NOW() - INTERVAL '30 days')
+         AND created_at >= ${thirtyDaysAgo})
       `.as("monthly_revenue"),
     })
     .from(creators)
@@ -319,28 +304,16 @@ export async function getAgencyRevenueChart(
   agencyId: string,
   period: "week" | "month" | "year" = "month"
 ) {
-  let interval: string;
-  let dateFormat: string;
+  const dateFormat = period === "year" ? "%Y-%m" : "%Y-%m-%d";
+  const cutoff = new Date();
+  if (period === "week") cutoff.setDate(cutoff.getDate() - 7);
+  else if (period === "month") cutoff.setDate(cutoff.getDate() - 30);
+  else cutoff.setFullYear(cutoff.getFullYear() - 1);
 
-  switch (period) {
-    case "week":
-      interval = "1 day";
-      dateFormat = "YYYY-MM-DD";
-      break;
-    case "month":
-      interval = "1 day";
-      dateFormat = "YYYY-MM-DD";
-      break;
-    case "year":
-      interval = "1 month";
-      dateFormat = "YYYY-MM";
-      break;
-  }
-
-  const rows = await db.execute<{ date: string; total: string }>(sql`
+  const rows = await db.all<{ date: string; total: string | number }>(sql`
     SELECT 
-      TO_CHAR(created_at, ${dateFormat}) as date,
-      SUM(amount)::text as total
+      strftime(${dateFormat}, created_at / 1000, 'unixepoch') as date,
+      SUM(amount) as total
     FROM ${transactions}
     WHERE user_id IN (
       SELECT user_id FROM ${subscriptions}
@@ -349,14 +322,12 @@ export async function getAgencyRevenueChart(
         WHERE agency_id = ${agencyId}
       )
     )
-    AND created_at >= NOW() - INTERVAL '${sql.raw(
-      period === "week" ? "7 days" : period === "month" ? "30 days" : "1 year"
-    )}'
+    AND created_at >= ${cutoff.getTime()}
     GROUP BY 1
     ORDER BY 1 ASC
   `);
 
-  return rows.rows.map(r => ({
+  return rows.map(r => ({
     date: r.date,
     revenue: Number(r.total),
   }));
@@ -364,6 +335,7 @@ export async function getAgencyRevenueChart(
 
 /** Get top performing creators this month */
 export async function getTopPerformers(agencyId: string, limit = 5) {
+  const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const rows = await db
     .select({
       creator: creators,
@@ -374,13 +346,13 @@ export async function getTopPerformers(agencyId: string, limit = 5) {
          FROM ${tips}
          WHERE ${tips.toCreatorId} = ${creators.id}
            AND ${tips.status} = 'completed'
-           AND ${tips.createdAt} >= NOW() - INTERVAL '30 days')
+           AND ${tips.createdAt} >= ${thirtyDaysAgo})
       `.as("monthly_revenue"),
       subscriberGrowth: sql<number>`
         (SELECT COUNT(*) FROM ${subscriptions}
          WHERE ${subscriptions.creatorId} = ${creators.id}
            AND ${subscriptions.status} = 'active'
-           AND ${subscriptions.createdAt} >= NOW() - INTERVAL '30 days')
+           AND ${subscriptions.createdAt} >= ${thirtyDaysAgo})
       `.as("subscriber_growth"),
     })
     .from(creators)
@@ -414,7 +386,7 @@ export async function getAgencyDashboardData(userId: string) {
   }
 
   // Get all creators managed by agency with stats
-const agencyCreatorsData = await db.execute<{
+const agencyCreatorsData = await db.all<{
   creator_id: string;
   creator_user_id: string;
   creator_name: string;
@@ -433,18 +405,18 @@ const agencyCreatorsData = await db.execute<{
     c.id as creator_id,
     c.user_id as creator_user_id,
     u.name as creator_name,
-    COALESCE(p.username, SPLIT_PART(u.email, '@', 1)) as username,
+    COALESCE(p.username, substr(u.email, 1, instr(u.email, '@') - 1)) as username,
     p.avatar_url,
     c.is_verified,
     c.subscriber_count,
     c.post_count,
     c.standard_price,
     c.vip_price,
-    COALESCE(SUM(s.price_at_subscription::decimal), 0)::text as total_revenue,
-    COUNT(DISTINCT CASE WHEN s.status = 'active' THEN s.id END)::int as active_subscribers,
+    COALESCE(SUM(s.price_at_subscription), 0) as total_revenue,
+    COUNT(DISTINCT CASE WHEN s.status = 'active' THEN s.id END) as active_subscribers,
     -- Unread messages sent TO this creator's userId
     (
-      SELECT COUNT(*)::int
+      SELECT COUNT(*)
       FROM messages m
       WHERE m.to_user_id = c.user_id
         AND m.is_read = false
@@ -461,74 +433,78 @@ const agencyCreatorsData = await db.execute<{
 `);
 
   // Get agency-wide stats - ✅ FIXED: Access .rows[0] instead of destructuring
-  const statsResult = await db.execute<{
+  const statsResult = await db.all<{
     total_creators: number;
     total_subscribers: number;
     total_revenue: string;
     total_posts: number;
   }>(sql`
     SELECT 
-      COUNT(DISTINCT c.id)::int as total_creators,
-      COUNT(DISTINCT CASE WHEN s.status = 'active' THEN s.id END)::int as total_subscribers,
-      COALESCE(SUM(s.price_at_subscription::decimal), 0)::text as total_revenue,
-      COALESCE(SUM(c.post_count), 0)::int as total_posts
+      COUNT(DISTINCT c.id) as total_creators,
+      COUNT(DISTINCT CASE WHEN s.status = 'active' THEN s.id END) as total_subscribers,
+      COALESCE(SUM(s.price_at_subscription), 0) as total_revenue,
+      COALESCE(SUM(c.post_count), 0) as total_posts
     FROM ${agencyCreators} ac
     JOIN ${creators} c ON ac.creator_id = c.id
     LEFT JOIN ${subscriptions} s ON c.id = s.creator_id
     WHERE ac.agency_id = ${agency.id}
   `);
 
-  const stats = statsResult.rows[0]; // ✅ FIXED: Get first row from result
+  const stats = statsResult[0];
 
   return {
     agency,
-    creators: agencyCreatorsData.rows,
+    creators: agencyCreatorsData,
     stats,
   };
 }
 
 
 export async function getCreatorFullStats(creatorId: string) {
+  const now = Date.now();
+  const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
+  const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+
   // Revenue stats
-  const revenueStats = await db.execute<{
-    total_revenue: string;
-    monthly_revenue: string;
-    weekly_revenue: string;
+  const revenueStats = await db.all<{
+    total_revenue: string | number;
+    monthly_revenue: string | number;
+    weekly_revenue: string | number;
   }>(sql`
     SELECT 
-      COALESCE(SUM(price_at_subscription::decimal), 0)::text as total_revenue,
+      COALESCE(SUM(price_at_subscription), 0) as total_revenue,
       COALESCE(SUM(CASE 
-        WHEN current_period_start >= NOW() - INTERVAL '30 days' 
-        THEN price_at_subscription::decimal 
+        WHEN current_period_start >= ${thirtyDaysAgo}
+        THEN price_at_subscription
         ELSE 0 
-      END), 0)::text as monthly_revenue,
+      END), 0) as monthly_revenue,
       COALESCE(SUM(CASE 
-        WHEN current_period_start >= NOW() - INTERVAL '7 days' 
-        THEN price_at_subscription::decimal 
+        WHEN current_period_start >= ${sevenDaysAgo}
+        THEN price_at_subscription
         ELSE 0 
-      END), 0)::text as weekly_revenue
+      END), 0) as weekly_revenue
     FROM ${subscriptions}
     WHERE creator_id = ${creatorId}
   `);
 
   // Subscriber stats
-  const subscriberStats = await db.execute<{
+  const subscriberStats = await db.all<{
     total_subscribers: number;
     active_subscribers: number;
     new_this_month: number;
     churn_this_month: number;
   }>(sql`
     SELECT 
-      COUNT(*)::int as total_subscribers,
-      COUNT(*) FILTER (WHERE status = 'active')::int as active_subscribers,
-      COUNT(*) FILTER (WHERE status = 'active' AND created_at >= NOW() - INTERVAL '30 days')::int as new_this_month,
-      COUNT(*) FILTER (WHERE status = 'cancelled' AND updated_at >= NOW() - INTERVAL '30 days')::int as churn_this_month
+      COUNT(*) as total_subscribers,
+      COUNT(CASE WHEN status = 'active' THEN 1 END) as active_subscribers,
+      COUNT(CASE WHEN status = 'active' AND created_at >= ${thirtyDaysAgo} THEN 1 END) as new_this_month,
+      COUNT(CASE WHEN status = 'cancelled' AND updated_at >= ${thirtyDaysAgo} THEN 1 END) as churn_this_month
     FROM ${subscriptions}
     WHERE creator_id = ${creatorId}
   `);
 
   // Post stats
-  const postStats = await db.execute<{
+  const postStats = await db.all<{
     total_posts: number;
     this_month: number;
     total_likes: number;
@@ -536,29 +512,29 @@ export async function getCreatorFullStats(creatorId: string) {
     avg_engagement: string;
   }>(sql`
     SELECT 
-      COUNT(*)::int as total_posts,
-      COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days')::int as this_month,
-      COALESCE(SUM(like_count), 0)::int as total_likes,
-      COALESCE(SUM(comment_count), 0)::int as total_comments,
+      COUNT(*) as total_posts,
+      COUNT(CASE WHEN created_at >= ${thirtyDaysAgo} THEN 1 END) as this_month,
+      COALESCE(SUM(like_count), 0) as total_likes,
+      COALESCE(SUM(comment_count), 0) as total_comments,
       CASE 
         WHEN COUNT(*) > 0 
-        THEN (COALESCE(SUM(like_count), 0) + COALESCE(SUM(comment_count), 0))::decimal / COUNT(*)
+        THEN (COALESCE(SUM(like_count), 0) + COALESCE(SUM(comment_count), 0)) * 1.0 / COUNT(*)
         ELSE 0 
-      END::text as avg_engagement
+      END as avg_engagement
     FROM ${posts}
     WHERE creator_id = ${creatorId} AND status = 'published'
   `);
 
   // Message stats
-  const messageStats = await db.execute<{
+  const messageStats = await db.all<{
     total_messages: number;
     this_week: number;
     unread_count: number;
   }>(sql`
     SELECT 
-      COUNT(*)::int as total_messages,
-      COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int as this_week,
-      COUNT(*) FILTER (WHERE is_read = false)::int as unread_count
+      COUNT(*) as total_messages,
+      COUNT(CASE WHEN created_at >= ${sevenDaysAgo} THEN 1 END) as this_week,
+      COUNT(CASE WHEN is_read = false THEN 1 END) as unread_count
     FROM ${messages}
     WHERE from_user_id IN (
       SELECT user_id FROM ${creators} WHERE id = ${creatorId}
@@ -566,10 +542,10 @@ export async function getCreatorFullStats(creatorId: string) {
   `);
 
   return {
-    revenue: revenueStats.rows[0],
-    subscribers: subscriberStats.rows[0],
-    posts: postStats.rows[0],
-    messages: messageStats.rows[0],
+    revenue: revenueStats[0],
+    subscribers: subscriberStats[0],
+    posts: postStats[0],
+    messages: messageStats[0],
   };
 }
 
@@ -641,15 +617,13 @@ export async function getAgencyNotifications(
     limit,
   });
 
-  // Unread count across all managed creators
+  // Unread count across all managed creators - optimized query
   const [unreadResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
+    .select({ count: sql<number>`count(*)` })
     .from(notifications)
     .where(
       and(
-        sql`${notifications.userId} = ANY(${sql.raw(
-          `ARRAY[${creatorUserIds.map((id) => `'${id}'`).join(",")}]::text[]`
-        )})`,
+        inArray(notifications.userId, creatorUserIds),
         eq(notifications.isRead, false)
       )
     );

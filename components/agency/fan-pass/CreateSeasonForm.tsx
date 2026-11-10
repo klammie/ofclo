@@ -1,6 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useState, useCallback } from "react";
+import { FAN_PASS_VIP_PLANS } from "@/lib/fanpass-vip-pricing";
+import { SEASON_TASK_DEFAULTS } from "@/lib/season-task-defaults";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
@@ -19,8 +22,6 @@ export interface SeasonFormData {
   description:   string;
   startDate:     string;
   endDate:       string;
-  vipPriceCents: number;
-  vipPriceCoins: number;
   maxLevel:      number;
   xpPerLevel?:   number;
 }
@@ -163,7 +164,7 @@ function StepBar({ current }: { current: number }) {
         const active = current === step.n;
         return (
           <div key={step.n} className="flex items-center flex-1 min-w-0">
-            <div className="flex flex-col items-center gap-1 flex-shrink-0">
+            <div className="flex flex-col items-center gap-1 shrink-0">
               <div className="size-7 rounded-full flex items-center justify-center text-[11px] font-black border-2 transition-all duration-300"
                 style={{
                   background:  done ? "#22c55e" : active ? GRAD : "transparent",
@@ -192,29 +193,29 @@ function StepBar({ current }: { current: number }) {
 // ─── Default reward pools ─────────────────────────────────────────────────────
 
 const FREE_REWARD_DEFAULTS: Omit<DraftReward, "id">[] = [
-  { level: 1,  tier: "free", icon: "🖼️",  label: "Exclusive Photo",         rewardType: "exclusive_pic",    rewardValue: "1",    rarity: "common"    },
-  { level: 2,  tier: "free", icon: "⚡",   label: "XP Boost (50)",           rewardType: "xp",               rewardValue: "50",   rarity: "common"    },
-  { level: 3,  tier: "free", icon: "🎁",   label: "Low Tier Gift",           rewardType: "gift",             rewardValue: "low",  rarity: "common"    },
-  { level: 4,  tier: "free", icon: "🎥",   label: "Short Exclusive Clip",    rewardType: "short_vid",        rewardValue: "1",    rarity: "rare"      },
-  { level: 5,  tier: "free", icon: "🏅",   label: "Low Tier Badge",          rewardType: "badge",            rewardValue: "low",  rarity: "common"    },
-  { level: 6,  tier: "free", icon: "🖼️",  label: "Exclusive Photo Pack",    rewardType: "exclusive_pic",    rewardValue: "3",    rarity: "rare"      },
-  { level: 7,  tier: "free", icon: "💰",   label: "Coin Reward (200)",       rewardType: "coins",            rewardValue: "200",  rarity: "common"    },
-  { level: 8,  tier: "free", icon: "📦",   label: "Low Tier Mystery Box",    rewardType: "mystery_box_low",  rewardValue: "1",    rarity: "rare"      },
-  { level: 9,  tier: "free", icon: "⚡",   label: "XP Boost (150)",          rewardType: "xp",               rewardValue: "150",  rarity: "rare"      },
-  { level: 10, tier: "free", icon: "🏆",   label: "Rare Badge",              rewardType: "badge",            rewardValue: "rare", rarity: "epic"      },
+  { level: 2,  tier: "free", icon: "🖼️",  label: "Exclusive Photo",         rewardType: "exclusive_pic",    rewardValue: "1",    rarity: "common"    },
+  { level: 3,  tier: "free", icon: "⚡",   label: "XP Boost (50)",           rewardType: "xp",               rewardValue: "50",   rarity: "common"    },
+  { level: 4,  tier: "free", icon: "🎁",   label: "Low Tier Gift",           rewardType: "gift",             rewardValue: "low",  rarity: "common"    },
+  { level: 5,  tier: "free", icon: "🎥",   label: "Short Exclusive Clip",    rewardType: "short_vid",        rewardValue: "1",    rarity: "rare"      },
+  { level: 6,  tier: "free", icon: "🏅",   label: "Low Tier Badge",          rewardType: "badge",            rewardValue: "low",  rarity: "common"    },
+  { level: 7,  tier: "free", icon: "🖼️",  label: "Exclusive Photo Pack",    rewardType: "exclusive_pic",    rewardValue: "3",    rarity: "rare"      },
+  { level: 8,  tier: "free", icon: "💰",   label: "Coin Reward (200)",       rewardType: "coins",            rewardValue: "200",  rarity: "common"    },
+  { level: 9,  tier: "free", icon: "📦",   label: "Low Tier Mystery Box",    rewardType: "mystery_box_low",  rewardValue: "1",    rarity: "rare"      },
+  { level: 10, tier: "free", icon: "⚡",   label: "XP Boost (150)",          rewardType: "xp",               rewardValue: "150",  rarity: "rare"      },
+  { level: 11, tier: "free", icon: "🏆",   label: "Rare Badge",              rewardType: "badge",            rewardValue: "rare", rarity: "epic"      },
 ];
 
 const VIP_REWARD_DEFAULTS: Omit<DraftReward, "id">[] = [
-  { level: 1,  tier: "vip", icon: "🖼️",  label: "VIP Exclusive Photo",      rewardType: "exclusive_pic",    rewardValue: "1",         rarity: "rare"      },
-  { level: 2,  tier: "vip", icon: "📦",   label: "High Tier Mystery Box",    rewardType: "mystery_box_high", rewardValue: "1",         rarity: "epic"      },
-  { level: 3,  tier: "vip", icon: "🎥",   label: "Long Exclusive Video",     rewardType: "long_vid",         rewardValue: "1",         rarity: "epic"      },
-  { level: 4,  tier: "vip", icon: "⚡",   label: "XP Boost (500)",           rewardType: "xp",               rewardValue: "500",       rarity: "epic"      },
-  { level: 5,  tier: "vip", icon: "💎",   label: "Epic Badge",               rewardType: "badge",            rewardValue: "epic",      rarity: "epic"      },
-  { level: 6,  tier: "vip", icon: "🖼️",  label: "Exclusive Photo Bundle",   rewardType: "exclusive_pic",    rewardValue: "5",         rarity: "epic"      },
-  { level: 7,  tier: "vip", icon: "🎁",   label: "High Tier Gift",           rewardType: "gift",             rewardValue: "high",      rarity: "legendary" },
-  { level: 8,  tier: "vip", icon: "🎥",   label: "Creator Long Vid Pack",    rewardType: "long_vid",         rewardValue: "3",         rarity: "legendary" },
-  { level: 9,  tier: "vip", icon: "🌟",   label: "Featured Creator Access",  rewardType: "featured_access",  rewardValue: "exclusive", rarity: "legendary" },
-  { level: 10, tier: "vip", icon: "🔑",   label: "1 Month Sub to Creator",   rewardType: "creator_sub",      rewardValue: "1_month",   rarity: "legendary" },
+  { level: 2,  tier: "vip", icon: "🖼️",  label: "VIP Exclusive Photo",      rewardType: "exclusive_pic",    rewardValue: "1",         rarity: "rare"      },
+  { level: 3,  tier: "vip", icon: "📦",   label: "High Tier Mystery Box",    rewardType: "mystery_box_high", rewardValue: "1",         rarity: "epic"      },
+  { level: 4,  tier: "vip", icon: "🎥",   label: "Long Exclusive Video",     rewardType: "long_vid",         rewardValue: "1",         rarity: "epic"      },
+  { level: 5,  tier: "vip", icon: "⚡",   label: "XP Boost (500)",           rewardType: "xp",               rewardValue: "500",       rarity: "epic"      },
+  { level: 6,  tier: "vip", icon: "💎",   label: "Epic Badge",               rewardType: "badge",            rewardValue: "epic",      rarity: "epic"      },
+  { level: 7,  tier: "vip", icon: "🖼️",  label: "Exclusive Photo Bundle",   rewardType: "exclusive_pic",    rewardValue: "5",         rarity: "epic"      },
+  { level: 8,  tier: "vip", icon: "🎁",   label: "High Tier Gift",           rewardType: "gift",             rewardValue: "high",      rarity: "legendary" },
+  { level: 9,  tier: "vip", icon: "🎥",   label: "Creator Long Vid Pack",    rewardType: "long_vid",         rewardValue: "3",         rarity: "legendary" },
+  { level: 10, tier: "vip", icon: "🌟",   label: "Featured Creator Access",  rewardType: "featured_access",  rewardValue: "exclusive", rarity: "legendary" },
+  { level: 11, tier: "vip", icon: "🔑",   label: "1 Month Sub to Creator",   rewardType: "creator_sub",      rewardValue: "1_month",   rarity: "legendary" },
 ];
 
 // ─── Rarity config ────────────────────────────────────────────────────────────
@@ -261,13 +262,13 @@ function RewardRow({ reward, onEdit, onDelete }: {
   return (
     <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border group"
       style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
-      <span className="text-[16px] flex-shrink-0">{reward.icon}</span>
+      <span className="text-[16px] shrink-0">{reward.icon}</span>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <p className="text-[12px] font-black truncate" style={{ color: TEXT }}>
             Lv.{reward.level} · {reward.label}
           </p>
-          <span className="text-[8px] font-black rounded-full px-1.5 py-0.5 flex-shrink-0"
+          <span className="text-[8px] font-black rounded-full px-1.5 py-0.5 shrink-0"
             style={{ background: `${rarity?.color}18`, color: rarity?.color, border: `1px solid ${rarity?.color}30` }}>
             {reward.rarity}
           </span>
@@ -293,7 +294,7 @@ function RewardModal({ reward, tier, onSave, onCancel }: {
   onSave: (r: DraftReward) => void; onCancel: () => void;
 }) {
   const [form, setForm] = useState<DraftReward>(reward ?? {
-    id: uid(), level: 1, tier, icon: tier === "vip" ? "💎" : "⭐",
+    id: uid(), level: 2, tier, icon: tier === "vip" ? "💎" : "⭐",
     label: "", rewardType: "xp", rewardValue: "50", rarity: tier === "vip" ? "epic" : "common",
   });
   const set = (k: keyof DraftReward) => (v: any) => setForm((p) => ({ ...p, [k]: v }));
@@ -302,7 +303,7 @@ function RewardModal({ reward, tier, onSave, onCancel }: {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: "rgba(0,0,0,0.85)", backdropFilter: "blur(8px)" }}
       onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div className="w-full max-w-md rounded-[20px] border p-5 flex flex-col gap-4"
+      <div className="w-full max-w-md rounded-4xl border p-5 flex flex-col gap-4"
         style={{ background: CARD, borderColor: BORDER, boxShadow: "0 24px 60px rgba(0,0,0,0.5)" }}>
 
         <div className="flex items-center justify-between">
@@ -330,7 +331,7 @@ function RewardModal({ reward, tier, onSave, onCancel }: {
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Input label="Level" value={form.level} onChange={(v) => set("level")(Number(v))} type="number" min={1} />
+          <Input label="Level" value={form.level} onChange={(v) => set("level")(Math.max(2, Number(v)))} type="number" min={2} />
           <Select label="Rarity" value={form.rarity}
             onChange={set("rarity")}
             options={RARITIES.map((r) => ({ value: r.value, label: r.label }))} />
@@ -346,7 +347,7 @@ function RewardModal({ reward, tier, onSave, onCancel }: {
         <div className="flex gap-3 pt-1">
           <GradBtn variant="ghost" onClick={onCancel} className="flex-1">Cancel</GradBtn>
           <GradBtn onClick={() => { if (form.label.trim()) onSave(form); }}
-            disabled={!form.label.trim()} className="flex-[2]">
+            disabled={!form.label.trim()} className="flex-2">
             {reward ? "Save Changes" : "Add Reward"}
           </GradBtn>
         </div>
@@ -363,7 +364,7 @@ function TaskRow({ task, onEdit, onDelete }: {
   return (
     <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border group"
       style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
-      <span className="text-[16px] flex-shrink-0">{task.icon}</span>
+      <span className="text-[16px] shrink-0">{task.icon}</span>
       <div className="flex-1 min-w-0">
         <p className="text-[12px] font-black truncate" style={{ color: TEXT }}>{task.label}</p>
         <p className="text-[10px]" style={{ color: MUTED }}>
@@ -398,7 +399,7 @@ function TaskModal({ task, onSave, onCancel }: {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: "rgba(0,0,0,0.85)", backdropFilter: "blur(8px)" }}
       onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div className="w-full max-w-md rounded-[20px] border p-5 flex flex-col gap-4"
+      <div className="w-full max-w-md rounded-4xl border p-5 flex flex-col gap-4"
         style={{ background: CARD, borderColor: BORDER, boxShadow: "0 24px 60px rgba(0,0,0,0.5)" }}>
 
         <div className="flex items-center justify-between">
@@ -437,7 +438,7 @@ function TaskModal({ task, onSave, onCancel }: {
         <div className="flex gap-3 pt-1">
           <GradBtn variant="ghost" onClick={onCancel} className="flex-1">Cancel</GradBtn>
           <GradBtn onClick={() => { if (form.label.trim()) onSave(form); }}
-            disabled={!form.label.trim()} className="flex-[2]">
+            disabled={!form.label.trim()} className="flex-2">
             {task ? "Save Changes" : "Add Task"}
           </GradBtn>
         </div>
@@ -472,10 +473,10 @@ function FeaturedCreatorPicker({ selected, onSelect }: {
       {selected ? (
         <div className="flex items-center gap-3 rounded-xl border px-4 py-3"
           style={{ background: "rgba(124,58,237,0.08)", borderColor: "rgba(124,58,237,0.3)" }}>
-          <div className="size-10 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center font-black text-white"
+          <div className="size-10 rounded-full overflow-hidden shrink-0 flex items-center justify-center font-black text-white"
             style={{ background: selected.avatarUrl ? "transparent" : GRAD }}>
             {selected.avatarUrl
-              ? <img src={selected.avatarUrl} className="size-full object-cover" alt="" />
+              ? <Image src={selected.avatarUrl} width={40} height={40} className="size-full object-cover" alt="" />
               : selected.name.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
@@ -512,10 +513,10 @@ function FeaturedCreatorPicker({ selected, onSelect }: {
                 <button key={c.userId} onClick={() => { onSelect(c); setQuery(""); setResults([]); }}
                   className="flex items-center gap-3 px-4 py-2.5 text-left transition-all hover:opacity-80"
                   style={{ background: "transparent" }}>
-                  <div className="size-8 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center font-black text-white text-[11px]"
+                  <div className="size-8 rounded-full overflow-hidden shrink-0 flex items-center justify-center font-black text-white text-[11px]"
                     style={{ background: c.avatarUrl ? "transparent" : GRAD }}>
                     {c.avatarUrl
-                      ? <img src={c.avatarUrl} className="size-full object-cover" alt="" />
+                      ? <Image src={c.avatarUrl} width={32} height={32} className="size-full object-cover" alt="" />
                       : c.name.charAt(0).toUpperCase()}
                   </div>
                   <div>
@@ -532,10 +533,6 @@ function FeaturedCreatorPicker({ selected, onSelect }: {
   );
 }
 
-// ─── COUNTRIES (for reference — not used here) ────────────────────────────────
-
-const COUNTRIES = ["United States","United Kingdom","Canada","Australia","Jamaica","Nigeria","Other"]
-  .map((c) => ({ value: c, label: c }));
 
 // ─── MAIN CREATE SEASON FORM ──────────────────────────────────────────────────
 
@@ -551,7 +548,7 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
   // Step 1 — season details
   const [form, setForm] = useState<SeasonFormData>({
     name: "", description: "", startDate: "", endDate: "",
-    vipPriceCents: 999, vipPriceCoins: 5000, maxLevel: 100, xpPerLevel: 150,
+    maxLevel: 100, xpPerLevel: 150,
   });
   const setField = (k: keyof SeasonFormData) => (v: string) =>
     setForm((p) => ({ ...p, [k]: v }));
@@ -573,12 +570,18 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
   const [enableFeatured,   setEnableFeatured]    = useState(false);
 
   // Step 4 — tasks
-  const [tasks,       setTasks]       = useState<DraftTask[]>([
-    { id: uid(), icon: "📸", label: "Post a photo",     description: "", taskType: "daily_login",  xpReward: 50,  coinReward: 10,  isVipOnly: false },
-    { id: uid(), icon: "❤️",  label: "Like 3 posts",    description: "", taskType: "like_post",    xpReward: 30,  coinReward: 5,   isVipOnly: false },
-    { id: uid(), icon: "💬",  label: "Leave a comment", description: "", taskType: "comment_post", xpReward: 40,  coinReward: 8,   isVipOnly: false },
-    { id: uid(), icon: "💎",  label: "VIP Daily Login",  description: "Exclusive VIP task", taskType: "daily_login", xpReward: 120, coinReward: 25, isVipOnly: true },
-  ]);
+  const [tasks, setTasks] = useState<DraftTask[]>(() =>
+    SEASON_TASK_DEFAULTS.map((task) => ({
+      id: uid(),
+      icon: task.icon,
+      label: task.title,
+      description: "",
+      taskType: "custom",
+      xpReward: task.xpReward,
+      coinReward: task.coinReward,
+      isVipOnly: task.tier === "premium",
+    }))
+  );
   const [editingTask, setEditingTask] = useState<DraftTask | null>(null);
   const [addingTask,  setAddingTask]  = useState(false);
 
@@ -620,7 +623,7 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
 
   return (
     <>
-      <div className="rounded-[20px] border overflow-hidden"
+      <div className="rounded-4xl border overflow-hidden"
         style={{ background: CARD, borderColor: "rgba(124,58,237,0.25)", boxShadow: "0 0 40px rgba(124,58,237,0.08)" }}>
 
         {/* Step header */}
@@ -660,13 +663,18 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
                   <Input label="End Date *"   value={form.endDate}   onChange={setField("endDate")}   type="date" />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <Input label="VIP Price ($)" value={(form.vipPriceCents / 100).toFixed(2)}
-                    onChange={(v) => setForm((p) => ({ ...p, vipPriceCents: Math.round(Number(v) * 100) }))}
-                    type="number" step={0.01} min={0} />
-                  <Input label="VIP Price (coins)" value={form.vipPriceCoins}
-                    onChange={(v) => setForm((p) => ({ ...p, vipPriceCoins: Number(v) }))}
-                    type="number" min={0} />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {FAN_PASS_VIP_PLANS.map((plan) => (
+                    <div key={plan.id} className="rounded-xl border px-3.5 py-2.5"
+                      style={{ background: "rgba(255,255,255,0.03)", borderColor: BORDER }}>
+                      <p className="text-[10px] font-black uppercase tracking-widest" style={{ color: MUTED }}>{plan.label}</p>
+                      <p className="text-[13px] font-bold mt-1" style={{ color: TEXT }}>
+                        ${(plan.totalPriceCents / 100).toFixed(2)} total
+                        {plan.months > 1 && ` ($${(plan.monthlyPriceCents / 100).toFixed(2)}/mo)`}
+                        {" · "}{plan.coins.toLocaleString()} coins
+                      </p>
+                    </div>
+                  ))}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -788,7 +796,7 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
                     <div className="rounded-xl border px-4 py-3"
                       style={{ background: "rgba(124,58,237,0.06)", borderColor: "rgba(124,58,237,0.2)" }}>
                       <p className="text-[11px]" style={{ color: MUTED }}>
-                        🌟 The featured creator's exclusive photos, videos and content will be used as VIP rewards.
+                        🌟 The featured creator&apos;s exclusive photos, videos and content will be used as VIP rewards.
                         Fans who complete the full VIP pass will receive a free 1-month subscription to this creator.
                       </p>
                     </div>
@@ -811,7 +819,7 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
               <div>
                 <h3 className="text-[14px] font-black" style={{ color: TEXT }}>Fan Pass Tasks</h3>
                 <p className="text-[11px] mt-0.5" style={{ color: MUTED }}>
-                  Weekly tasks fans complete to earn XP and coins
+                  Three tasks are randomly selected from this list each day
                 </p>
               </div>
 
@@ -856,9 +864,9 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
 
               <div className="rounded-xl border px-4 py-3 flex items-start gap-2"
                 style={{ background: "rgba(124,58,237,0.06)", borderColor: "rgba(124,58,237,0.2)" }}>
-                <span className="text-[13px] flex-shrink-0">💡</span>
+                <span className="text-[13px] shrink-0">💡</span>
                 <p className="text-[11px]" style={{ color: MUTED }}>
-                  Tasks reset weekly. Default 7-day login bonus and streak milestones are added automatically.
+                  The three daily tasks are randomly selected from this list and reset at midnight UTC.
                 </p>
               </div>
             </>
@@ -886,7 +894,7 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
                   {[
                     { label: "Start",     value: form.startDate },
                     { label: "End",       value: form.endDate },
-                    { label: "VIP",       value: `$${(form.vipPriceCents / 100).toFixed(2)}/mo` },
+                    { label: "VIP Plans", value: "$14.99/mo · $12.99/mo for 3mo · $9.99/mo yearly" },
                     { label: "Max Level", value: String(form.maxLevel) },
                   ].map(({ label, value }) => (
                     <div key={label}>
@@ -967,7 +975,7 @@ export function CreateSeasonForm({ onCreate, onCancel }: CreateSeasonFormProps) 
               <GradBtn variant="ghost" onClick={() => setStep((s) => s - 1)} className="flex-1">← Back</GradBtn>
             )}
 
-            <div className="flex-shrink-0 text-[10px] font-bold" style={{ color: MUTED }}>
+            <div className="shrink-0 text-[10px] font-bold" style={{ color: MUTED }}>
               Step {step} of {STEPS.length}
             </div>
 

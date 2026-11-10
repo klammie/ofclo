@@ -3,6 +3,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 
 const V      = "#7c3aed";
 const P      = "#ef3976";
@@ -66,14 +67,14 @@ function NotifRow({ notif, onRead, onNavigate }: {
       }}
     >
       {/* Creator avatar */}
-      <div className="relative flex-shrink-0 mt-0.5">
+      <div className="relative shrink-0 mt-0.5">
         {!notif.isRead && (
           <span className="absolute -top-0.5 -left-0.5 size-2 rounded-full z-10" style={{ background: color }} />
         )}
         <div className="size-9 rounded-full overflow-hidden flex items-center justify-center font-black text-white text-[13px]"
           style={{ background: notif.creatorAvatar ? "transparent" : GRAD, border: `1.5px solid ${color}40` }}>
           {notif.creatorAvatar
-            ? <img src={notif.creatorAvatar} className="size-full object-cover" alt="" />
+            ? <Image src={notif.creatorAvatar} className="size-full object-cover" alt="" />
             : notif.creatorName.charAt(0).toUpperCase()
           }
         </div>
@@ -104,7 +105,7 @@ function NotifRow({ notif, onRead, onNavigate }: {
       {!notif.isRead && (
         <button
           onClick={(e) => { e.stopPropagation(); onRead(notif.id); }}
-          className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg p-1"
+          className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg p-1"
           style={{ color: MUTED }}
           title="Mark as read"
         >✓</button>
@@ -133,25 +134,28 @@ export function AgencyNotificationBell() {
     finally { setLoading(false); }
   }, []);
 
-  // Fetch on open, then poll every 30s while open
+  // Lightweight unread count fetch using HEAD endpoint
+  const fetchUnreadCount = useCallback(async () => {
+    try {
+      const res = await fetch("/api/agency/notifications", { method: "HEAD" });
+      const unreadCount = parseInt(res.headers.get("X-Unread-Count") ?? "0", 10);
+      setUnreadCount(unreadCount);
+    } catch {}
+  }, []);
+
+  // Fetch on open, then poll every 2 minutes while open (reduced from 30s)
   useEffect(() => {
     if (!open) return;
     fetchNotifs();
-    const interval = setInterval(fetchNotifs, 30_000);
+    const interval = setInterval(fetchNotifs, 120_000);
     return () => clearInterval(interval);
   }, [open, fetchNotifs]);
 
-  // Poll unread count every 60s even when closed
+  // Poll unread count every 3 minutes when closed (reduced from 60s)
   useEffect(() => {
-    const interval = setInterval(async () => {
-      try {
-        const res  = await fetch("/api/agency/notifications?limit=1");
-        const data = await res.json();
-        setUnreadCount(data.unreadCount ?? 0);
-      } catch {}
-    }, 60_000);
+    const interval = setInterval(fetchUnreadCount, 180_000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchUnreadCount]);
 
   // Close on outside click
   useEffect(() => {
@@ -213,7 +217,7 @@ export function AgencyNotificationBell() {
         </svg>
         {unreadCount > 0 && (
           <span
-            className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full flex items-center justify-center text-[9px] font-black text-white px-1"
+            className="absolute -top-1 -right-1 min-w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-black text-white px-1"
             style={{ background: GRAD, boxShadow: "0 0 0 2px #0d0d1a" }}
           >
             {unreadCount > 99 ? "99+" : unreadCount}
@@ -224,7 +228,7 @@ export function AgencyNotificationBell() {
       {/* Panel */}
       {open && (
         <div
-          className="absolute right-0 top-full mt-2 w-[400px] rounded-[20px] border overflow-hidden z-50 flex flex-col"
+          className="absolute right-0 top-full mt-2 w-100 rounded-4xl border overflow-hidden z-50 flex flex-col"
           style={{
             background: CARD,
             borderColor: BORDER,
@@ -233,7 +237,7 @@ export function AgencyNotificationBell() {
           }}
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3.5 border-b flex-shrink-0"
+          <div className="flex items-center justify-between px-4 py-3.5 border-b shrink-0"
             style={{ background: SURF, borderColor: BORDER }}>
             <div className="flex items-center gap-2">
               <h3 className="text-[14px] font-black" style={{ color: TEXT }}>Creator Activity</h3>
@@ -258,7 +262,7 @@ export function AgencyNotificationBell() {
           </div>
 
           {/* Filter pills */}
-          <div className="flex gap-1.5 px-4 py-2.5 border-b flex-shrink-0"
+          <div className="flex gap-1.5 px-4 py-2.5 border-b shrink-0"
             style={{ borderColor: BORDER, background: SURF }}>
             {(["all", "unread"] as const).map((f) => (
               <button key={f} onClick={() => setFilter(f)}
@@ -278,7 +282,7 @@ export function AgencyNotificationBell() {
                 {[...Array(4)].map((_, i) => (
                   <div key={i} className="flex items-start gap-3 px-4 py-3.5 border-b animate-pulse"
                     style={{ borderColor: "rgba(124,58,237,0.08)" }}>
-                    <div className="size-9 rounded-full flex-shrink-0" style={{ background: "rgba(124,58,237,0.1)" }} />
+                    <div className="size-9 rounded-full shrink-0" style={{ background: "rgba(124,58,237,0.1)" }} />
                     <div className="flex-1 flex flex-col gap-2">
                       <div className="h-3 rounded-full w-3/4" style={{ background: "rgba(124,58,237,0.1)" }} />
                       <div className="h-2.5 rounded-full w-full" style={{ background: "rgba(124,58,237,0.07)" }} />
@@ -303,7 +307,7 @@ export function AgencyNotificationBell() {
           </div>
 
           {/* Footer */}
-          <div className="px-4 py-2.5 border-t flex-shrink-0 text-center"
+          <div className="px-4 py-2.5 border-t shrink-0 text-center"
             style={{ borderColor: BORDER, background: SURF }}>
             <p className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(240,234,255,0.25)" }}>
               Showing activity from all managed creators

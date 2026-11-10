@@ -4,8 +4,16 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { messages, conversations, profiles, creators, agencies, notifications } from "@/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import {
+  awardCreatorMessageFanPassXp,
+  getCreatorDmAccess,
+  getCreatorMessageXpReward,
+} from "@/lib/messages/dm-access";
+import { grantStatusXp } from "@/lib/status-xp.service";
+import { replyToIncomingMessage } from "@/lib/ai/auto-reply";
+import { recordQuestAction } from "@/lib/quest-progress.service";
 
 export async function POST(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -24,6 +32,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Cannot message yourself" }, { status: 400 });
 
   try {
+    const dmAccess = session.user.role === "user"
+      ? await getCreatorDmAccess(session.user.id, toUserId)
+      : null;
+    const xpReward = session.user.role === "user"
+      ? await getCreatorMessageXpReward(session.user.id, toUserId)
+      : null;
+
+    if (dmAccess?.remaining === 0) {
+      return NextResponse.json({
+        error: dmAccess.limit === 0
+          ? "Only subscribers and VIP Pass members can message legendary creators."
+          : `You've reached your ${dmAccess.limit}-message daily limit for ${dmAccess.rarity} creators. Subscribe to this creator or purchase a VIP Pass to keep messaging.`,
+        code: "DM_DAILY_LIMIT_REACHED",
+        dmAccess,
+      }, { status: 429 });
+    }
+
     // ── Insert the message ────────────────────────────────────────────────────
     const [message] = await db
       .insert(messages)
@@ -40,50 +65,72 @@ export async function POST(req: NextRequest) {
       })
       .returning();
 
+    if (session.user.role === "user") {
+      await recordQuestAction(session.user.id, "send_message");
+    }
+
+    let xpAwarded = 0;
+    if (xpReward) {
+      const statusXpAmount = xpReward.amount * (xpReward.reason === "fan_pass_vip" ? 2 : 1);
+      const granted = await grantStatusXp(
+        session.user.id,
+        statusXpAmount,
+        "message_sent",
+        message.id,
+        xpReward.reason === "fan_pass_vip"
+          ? "Messaged a creator as a Fan Pass VIP"
+          : "Messaged a subscribed creator",
+      );
+      if (granted) xpAwarded = statusXpAmount;
+
+      if (xpReward.seasonId !== null) {
+        try {
+          await awardCreatorMessageFanPassXp(
+            session.user.id,
+            xpReward.seasonId,
+            xpReward.amount,
+          );
+        } catch (error) {
+          console.error("[messages/send] Fan Pass message XP award failed:", error);
+        }
+      }
+    }
+
     // ── Upsert conversation row ───────────────────────────────────────────────
     // Sort participant IDs so (A,B) and (B,A) always produce the same row
    
 
-const [p1, p2]   = [session.user.id, toUserId].sort();
-const isP1Sender = session.user.id === p1;
-const senderPos  = isP1Sender ? 1 : 2; // 1 = p1 sent, 2 = p2 sent
-const result = await db.execute(sql`...your upsert...`);
-console.log("[send] upsert result:", result.rowCount, "rows affected");
+    const [p1, p2] = [session.user.id, toUserId].sort();
+    const isP1Sender = session.user.id === p1;
 
-await db.execute(sql`
-  INSERT INTO conversations (
-    participant1_id,
-    participant2_id,
-    last_message_content,
-    last_message_at,
-    last_message_sender_id,
-    unread_count_user1,
-    unread_count_user2,
-    created_at,
-    updated_at
-  ) VALUES (
-    ${p1}, ${p2},
-    ${content?.trim() ?? null},
-    NOW(),
-    ${session.user.id},
-    ${isP1Sender ? 0 : 1},
-    ${isP1Sender ? 1 : 0},
-    NOW(), NOW()
-  )
-  ON CONFLICT (participant1_id, participant2_id) DO UPDATE SET
-    last_message_content   = ${content?.trim() ?? null},
-    last_message_at        = NOW(),
-    last_message_sender_id = ${session.user.id},
-    unread_count_user1     = CASE WHEN ${senderPos} = 1
-                               THEN conversations.unread_count_user1
-                               ELSE conversations.unread_count_user1 + 1
-                             END,
-    unread_count_user2     = CASE WHEN ${senderPos} = 2
-                               THEN conversations.unread_count_user2
-                               ELSE conversations.unread_count_user2 + 1
-                             END,
-    updated_at             = NOW()
-`);
+    const messageAt = new Date();
+    await db.insert(conversations).values({
+      participant1Id: p1,
+      participant2Id: p2,
+      lastMessageId: message.id,
+      lastMessageContent: content?.trim() ?? null,
+      lastMessageAt: messageAt,
+      lastMessageSenderId: session.user.id,
+      unreadCountUser1: isP1Sender ? 0 : 1,
+      unreadCountUser2: isP1Sender ? 1 : 0,
+      createdAt: messageAt,
+      updatedAt: messageAt,
+    }).onConflictDoUpdate({
+      target: [conversations.participant1Id, conversations.participant2Id],
+      set: {
+        lastMessageId: message.id,
+        lastMessageContent: content?.trim() ?? null,
+        lastMessageAt: messageAt,
+        lastMessageSenderId: session.user.id,
+        unreadCountUser1: isP1Sender
+          ? conversations.unreadCountUser1
+          : sql`${conversations.unreadCountUser1} + 1`,
+        unreadCountUser2: isP1Sender
+          ? sql`${conversations.unreadCountUser2} + 1`
+          : conversations.unreadCountUser2,
+        updatedAt: messageAt,
+      },
+    });
 
     // ── Fetch sender profile for notification ─────────────────────────────────
     const senderProfile = await db.query.profiles?.findFirst?.({
@@ -143,7 +190,21 @@ await db.execute(sql`
       console.error("[messages/send] notification error:", e);
     }
 
+    try {
+      await replyToIncomingMessage(message.id);
+    } catch (error) {
+      console.error("[messages/send] AI auto-reply failed:", error);
+    }
+
     return NextResponse.json({
+      xpAwarded,
+      dmAccess: dmAccess
+        ? {
+            ...dmAccess,
+            sentToday: dmAccess.sentToday + 1,
+            remaining: Math.max(0, dmAccess.remaining - 1),
+          }
+        : null,
       message: {
         id:         message.id,
         fromUserId: message.fromUserId,

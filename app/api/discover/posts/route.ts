@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
           ne(creators.userId, session.user.id),
           // Search in caption/description
           search
-            ? sql`${posts.description} ilike ${'%' + search + '%'}`
+            ? sql`lower(${posts.description}) like lower(${'%' + search + '%'})`
             : undefined,
         )
       )

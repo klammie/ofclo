@@ -2,12 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { claimDailyReward } from "@/lib/login-bonus.service";
+import { getUserIsFanPassVip } from "@/lib/fanpass-vip-status.service";
 import type { ApiError } from "@/lib/types";
-
-async function checkIsVip(userId: string): Promise<boolean> {
-  // Same VIP check as in GET route — extract to a shared util when ready
-  return false;
-}
+import { recordQuestAction } from "@/lib/quest-progress.service";
 
 export async function POST(req: NextRequest) {
   const session = await auth.api.getSession({
@@ -23,8 +20,9 @@ export async function POST(req: NextRequest) {
   const seasonId = parseInt(body.seasonId ?? "1");
 
   try {
-    const isVip = await checkIsVip(session.user.id);
+    const isVip = await getUserIsFanPassVip(session.user.id, seasonId);
     const result = await claimDailyReward(session.user.id, seasonId, isVip);
+    await recordQuestAction(session.user.id, "login");
     return NextResponse.json(result);
   } catch (e: any) {
     if (e.message === "ALREADY_CLAIMED") {

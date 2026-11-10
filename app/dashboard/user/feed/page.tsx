@@ -3,9 +3,6 @@ import { requireRole } from "@/lib/auth/guard";
 import { getFeedPosts } from "@/lib/queries/feed";
 import { FeedGrid } from "@/components/feed/FeedGrid";
 import { SuggestedCreatorsSidebar } from "@/components/feed/SuggestedCreatorFeed";
-import { db } from "@/db";
-import { creators, user, profiles, subscriptions } from "@/db/schema";
-import { eq, and, ne, notInArray, sql } from "drizzle-orm";
 import { getSuggestedCreators } from "@/lib/queries/suggested-creators";
 
 // ─── Fetch suggested creators server-side ─────────────────────────────────────
@@ -43,7 +40,7 @@ export default async function UserFeedPage({
       </main>
 
       {/* ── Right: sticky sidebar ── */}
-      <aside className="hidden lg:block w-72 flex-shrink-0">
+      <aside className="hidden lg:block w-72 shrink-0">
   <div
     style={{
       position:       "fixed",

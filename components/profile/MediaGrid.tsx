@@ -3,16 +3,27 @@
 
 import { useState } from "react";
 import { MediaGridItem } from "./MediaGridItem";
+import { trackFullscreenPostView } from "@/lib/quest-progress.client";
+
+interface Post {
+  id: string;
+  title: string | null;
+  description: string | null;
+  mediaType: "image" | "video";
+  mediaUrl: string;
+  thumbnailUrl: string | null;
+  isLocked: boolean;
+}
 
 interface MediaGridProps {
-  posts: any[];
+  posts: Post[];
   isSubscribed: boolean;
   creatorId: string;
   currentUserId: string | null;
 }
 
 export function MediaGrid({ posts, isSubscribed, creatorId, currentUserId }: MediaGridProps) {
-  const [selectedPost, setSelectedPost] = useState<any>(null);
+  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
 
   if (posts.length === 0) {
     return (
@@ -32,7 +43,12 @@ export function MediaGrid({ posts, isSubscribed, creatorId, currentUserId }: Med
             key={post.id}
             post={post}
             isSubscribed={isSubscribed}
-            onClick={() => setSelectedPost(post)}
+            onClick={() => {
+              setSelectedPost(post);
+              if (!post.isLocked || isSubscribed) {
+                void trackFullscreenPostView(post.id, currentUserId);
+              }
+            }}
           />
         ))}
       </div>
@@ -50,7 +66,7 @@ export function MediaGrid({ posts, isSubscribed, creatorId, currentUserId }: Med
   );
 }
 
-function MediaModal({ post, isSubscribed, onClose, currentUserId }) {
+function MediaModal({ post, isSubscribed, onClose, currentUserId }: { post: Post; isSubscribed: boolean; onClose: () => void; currentUserId: string | null }) {
   const canView = !post.isLocked || isSubscribed;
 
   return (

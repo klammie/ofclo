@@ -173,7 +173,7 @@ export function PayoutTable({ payouts }: PayoutTableProps) {
                   onClick={() => handleInitiatePayout(row.id, row.creatorId)}
                   className="px-3 py-1.5 text-[11px] font-bold rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isProcessing ? "Sending…" : "Send via MaxelPay"}
+                  {isProcessing ? "Sending…" : "Send via NowPayments"}
                 </button>
               );
             },
@@ -190,9 +190,9 @@ export function PayoutTable({ payouts }: PayoutTableProps) {
           color: "#f59e0b",
         }}
       >
-        <div className="font-bold mb-1">💡 MaxelPay Crypto Payouts</div>
+        <div className="font-bold mb-1">💡 NowPayments Crypto Payouts</div>
         <div className="text-yellow-400/70">
-          Payouts are sent to creator&apos;s configured wallet address via MaxelPay.
+          Payouts are sent to creator&apos;s configured wallet address via NowPayments.
           Supported networks: ERC20, BEP20, TRC20. Transactions are irreversible.
         </div>
       </div>

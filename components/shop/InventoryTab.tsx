@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import type { RewardItem } from "@/lib/types";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
@@ -36,12 +37,31 @@ interface InventoryItem {
   boosterActiveUntil:   string | null;
 }
 
+function isRewardItem(value: unknown): value is RewardItem {
+  if (typeof value !== "object" || value === null) return false;
+  return "id" in value && typeof value.id === "string"
+    && "name" in value && typeof value.name === "string"
+    && "description" in value && typeof value.description === "string"
+    && "icon" in value && typeof value.icon === "string"
+    && "type" in value && typeof value.type === "string"
+    && "rarity" in value && ["common", "rare", "epic", "legendary"].includes(String(value.rarity))
+    && "rewardType" in value && typeof value.rewardType === "string"
+    && ["coins", "xp", "badge", "emote", "title", "frame", "gift", "creator", "vip_pass", "booster_xp", "booster_coin", "streak_freeze", "mystery_box"].includes(value.rewardType);
+}
+
 // ─── Config ───────────────────────────────────────────────────────────────────
 const RARITY_CONFIG: Record<Rarity, { label: string; color: string; bg: string; border: string; glow: string }> = {
   common:    { label: "Common",    color: "#94a3b8", bg: "rgba(148,163,184,0.08)", border: "rgba(148,163,184,0.2)",  glow: "rgba(148,163,184,0)"   },
   rare:      { label: "Rare",      color: "#38bdf8", bg: "rgba(56,189,248,0.08)",  border: "rgba(56,189,248,0.25)",  glow: "rgba(56,189,248,0.2)"  },
   epic:      { label: "Epic",      color: "#a78bfa", bg: "rgba(124,58,237,0.1)",   border: "rgba(124,58,237,0.3)",   glow: "rgba(124,58,237,0.2)"  },
-  legendary: { label: "Legendary", color: "#fbbf24", bg: "rgba(251,191,36,0.08)",  border: "rgba(251,191,36,0.28)",  glow: "rgba(251,191,36,0.25)" },
+  legendary: { label: "Legendary", color: "#fb923c", bg: "rgba(251,146,60,0.08)", border: "rgba(251,146,60,0.28)", glow: "rgba(251,146,60,0.3)" },
+};
+
+const REVEAL_PARTICLE_COUNTS: Record<Rarity, number> = {
+  common: 0,
+  rare: 8,
+  epic: 18,
+  legendary: 32,
 };
 
 const SOURCE_CONFIG: Record<string, { label: string; color: string; icon: string }> = {
@@ -221,6 +241,19 @@ function InventoryCard({
             style={{ background: "rgba(34,197,94,0.07)", borderColor: "rgba(34,197,94,0.2)", color: "#4ade80" }}>
             Active
           </div>
+        ) : isConsumable && item.quantity > 0 ? (
+          <button
+            onClick={() => onUse(item)}
+            disabled={isActing}
+            className="w-full py-2 rounded-xl text-[11px] font-black transition-all text-white"
+            style={{
+              background: GRAD,
+              cursor: isActing ? "not-allowed" : "pointer",
+              opacity: isActing ? 0.6 : 1,
+            }}
+          >
+            {isActing ? "…" : item.type === "mystery_box" ? "Open Box" : "Use"}
+          </button>
         ) : (
           <div className="w-full py-2 rounded-xl text-[11px] font-black text-center border"
             style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER, color: MUTED }}>
@@ -257,7 +290,7 @@ function UseModal({ item, onConfirm, onCancel }: {
             )}
             {item.type === "streak_freeze" && (
               <p className="text-[12px] mt-1" style={{ color: MUTED }}>
-                Protects your streak for 1 missed day
+                Adds {item.itemId.endsWith("_x3") ? "3" : "1"} freeze{item.itemId.endsWith("_x3") ? "s" : ""} to your active Fan Pass
               </p>
             )}
             <p className="text-[11px] mt-2 font-bold" style={{ color: P }}>
@@ -273,12 +306,179 @@ function UseModal({ item, onConfirm, onCancel }: {
             <button onClick={onConfirm}
               className="flex-[2] py-2.5 rounded-xl text-[12px] font-black text-white"
               style={{ background: GRAD, boxShadow: "0 4px 14px rgba(124,58,237,0.3)" }}>
-              Use Now
+              {item.type === "mystery_box" ? "Open Box" : "Use Now"}
             </button>
           </div>
         </div>
       </div>
       <style>{`@keyframes popIn{from{transform:scale(0.92);opacity:0}to{transform:scale(1);opacity:1}}`}</style>
+    </div>
+  );
+}
+
+function BoxOpeningOverlay({ item }: { item: InventoryItem }) {
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+      style={{ background: "rgba(13,13,26,0.92)", backdropFilter: "blur(12px)" }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Opening ${item.name}`}
+    >
+      <div className="flex flex-col items-center gap-8 text-center">
+        <div className="relative flex size-48 items-center justify-center">
+          <div className="absolute inset-2 rounded-full border-2 border-dashed border-violet-300/40 box-open-ring" />
+          <div className="absolute inset-7 rounded-full border border-pink-300/40 box-open-ring-reverse" />
+          <div className="absolute inset-8 rounded-full bg-violet-500/20 blur-2xl box-open-glow" />
+          <span className="relative text-7xl box-open-shake" aria-hidden="true">{item.icon}</span>
+        </div>
+        <div>
+          <p className="text-xl font-black text-white">Opening {item.name}…</p>
+          <p className="mt-2 text-sm text-white/60">Your reward is on its way</p>
+        </div>
+      </div>
+      <style>{`
+        @keyframes box-open-spin { to { transform: rotate(360deg); } }
+        @keyframes box-open-pulse { 50% { opacity: 1; transform: scale(1.15); } }
+        @keyframes box-open-wiggle {
+          0%, 100% { transform: rotate(-5deg) translateX(-2px); }
+          50% { transform: rotate(5deg) translateX(2px); }
+        }
+        .box-open-ring { animation: box-open-spin 3s linear infinite; }
+        .box-open-ring-reverse { animation: box-open-spin 2s linear infinite reverse; }
+        .box-open-glow { animation: box-open-pulse 1s ease-in-out infinite; }
+        .box-open-shake { animation: box-open-wiggle 0.3s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) {
+          .box-open-ring, .box-open-ring-reverse, .box-open-glow, .box-open-shake { animation: none; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function RewardRevealOverlay({ reward, onClose }: { reward: RewardItem; onClose: () => void }) {
+  const rarity = RARITY_CONFIG[reward.rarity] ?? RARITY_CONFIG.common;
+  const particleCount = REVEAL_PARTICLE_COUNTS[reward.rarity] ?? 0;
+
+  useEffect(() => {
+    const timeout = window.setTimeout(onClose, 6500);
+    return () => window.clearTimeout(timeout);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+      style={{
+        background: `radial-gradient(circle at center, ${rarity.glow} 0%, rgba(13,13,26,0.94) 58%)`,
+        backdropFilter: "blur(12px)",
+        animation: "reward-overlay-in 0.25s ease-out",
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`You received ${reward.name}`}
+    >
+      <div
+        className={`reward-reveal-card reward-reveal-card-${reward.rarity} relative w-full max-w-sm overflow-hidden rounded-[26px] border p-7 text-center`}
+        style={{
+          background: CARD,
+          borderColor: rarity.border,
+          boxShadow: `0 0 60px ${rarity.glow}, 0 24px 70px rgba(0,0,0,0.6)`,
+        }}
+      >
+        {Array.from({ length: particleCount }, (_, index) => (
+          <span
+            key={index}
+            className={`reward-reveal-particle reward-reveal-particle-${reward.rarity}`}
+            style={{
+              left: `${8 + ((index * 47) % 84)}%`,
+              top: `${18 + ((index * 31) % 64)}%`,
+              background: rarity.color,
+              color: rarity.color,
+              animationDelay: `${(index % 8) * 0.04}s`,
+            }}
+            aria-hidden="true"
+          />
+        ))}
+        <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, transparent, ${rarity.color}, transparent)` }} />
+        <div
+          className="mx-auto mb-5 inline-flex rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em]"
+          style={{ background: rarity.bg, color: rarity.color, borderColor: rarity.border }}
+        >
+          {rarity.label} reward
+        </div>
+        <div
+          className={`relative mx-auto mb-5 flex size-28 items-center justify-center rounded-[26px] border-2 text-6xl reward-reveal-item reward-reveal-item-${reward.rarity}`}
+          style={{ background: rarity.bg, borderColor: rarity.border, boxShadow: `0 8px 36px ${rarity.glow}` }}
+          aria-hidden="true"
+        >
+          {reward.icon}
+        </div>
+        <h2 className="text-2xl font-black text-white">{reward.name}</h2>
+        <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-white/60">{reward.description}</p>
+        {reward.rewardType === "coins" && reward.rewardAmount && (
+          <p className="mt-3 text-sm font-black text-amber-300">
+            +{reward.rewardAmount.toLocaleString()} coins added to your balance
+          </p>
+        )}
+        {reward.rewardType === "creator" && reward.creatorUsername && (
+          <a
+            href={`/${encodeURIComponent(reward.creatorUsername)}`}
+            className="mt-3 inline-block text-sm font-bold text-violet-300 hover:text-violet-200"
+          >
+            View @{reward.creatorUsername}
+          </a>
+        )}
+        <button
+          onClick={onClose}
+          className="mt-7 w-full rounded-xl py-3 text-sm font-black text-white transition-opacity hover:opacity-90"
+          style={{ background: `linear-gradient(135deg, ${rarity.color}, ${rarity.color}cc)` }}
+          autoFocus
+        >
+          Awesome!
+        </button>
+      </div>
+      <style>{`
+        @keyframes reward-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes reward-reveal-common {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes reward-reveal-rare {
+          0% { opacity: 0; transform: translateY(12px) scale(0.94); }
+          75% { opacity: 1; transform: translateY(-2px) scale(1.02); }
+          100% { transform: translateY(0) scale(1); }
+        }
+        @keyframes reward-reveal-epic {
+          0% { opacity: 0; transform: scale(0.78) rotate(-5deg); }
+          70% { opacity: 1; transform: scale(1.06) rotate(2deg); }
+          100% { transform: scale(1) rotate(0); }
+        }
+        @keyframes reward-reveal-legendary {
+          0% { opacity: 0; transform: scale(0.55) rotate(-12deg); }
+          65% { opacity: 1; transform: scale(1.1) rotate(4deg); }
+          82% { transform: scale(0.98) rotate(-2deg); }
+          100% { transform: scale(1) rotate(0); }
+        }
+        @keyframes reward-particle-burst {
+          0% { opacity: 0; transform: translateY(16px) scale(0.3); }
+          20% { opacity: 0.9; }
+          100% { opacity: 0; transform: translateY(-42px) scale(1.2); }
+        }
+        .reward-reveal-card { animation-fill-mode: both; }
+        .reward-reveal-card-common { animation: reward-reveal-common 0.3s ease-out; }
+        .reward-reveal-card-rare { animation: reward-reveal-rare 0.45s cubic-bezier(0.2,0.8,0.2,1); }
+        .reward-reveal-card-epic { animation: reward-reveal-epic 0.65s cubic-bezier(0.2,0.8,0.2,1); }
+        .reward-reveal-card-legendary { animation: reward-reveal-legendary 0.85s cubic-bezier(0.2,0.8,0.2,1); }
+        .reward-reveal-item-rare { animation: reward-reveal-rare 0.55s cubic-bezier(0.2,0.8,0.2,1) both; }
+        .reward-reveal-item-epic { animation: reward-reveal-epic 0.7s cubic-bezier(0.2,0.8,0.2,1) both; }
+        .reward-reveal-item-legendary { animation: reward-reveal-legendary 0.95s cubic-bezier(0.2,0.8,0.2,1) both; }
+        .reward-reveal-particle { position: absolute; width: 5px; height: 5px; border-radius: 9999px; pointer-events: none; animation: reward-particle-burst 1.1s ease-out both; }
+        .reward-reveal-particle-epic { width: 6px; height: 6px; }
+        .reward-reveal-particle-legendary { width: 8px; height: 8px; box-shadow: 0 0 12px currentColor; animation-duration: 1.5s; }
+        @media (prefers-reduced-motion: reduce) {
+          .reward-reveal-card, .reward-reveal-item-rare, .reward-reveal-item-epic, .reward-reveal-item-legendary, .reward-reveal-particle { animation: none; }
+        }
+      `}</style>
     </div>
   );
 }
@@ -293,6 +493,8 @@ export default function InventoryTab() {
   const [actingId,       setActingId]      = useState<number | null>(null);
   const [useTarget,      setUseTarget]     = useState<InventoryItem | null>(null);
   const [toast,          setToast]         = useState<string | null>(null);
+  const [openingBox,     setOpeningBox]    = useState<InventoryItem | null>(null);
+  const [revealedReward, setRevealedReward] = useState<RewardItem | null>(null);
 
  
 const fetch_ = useCallback(async () => {
@@ -344,26 +546,48 @@ const fetch_ = useCallback(async () => {
     if (!useTarget) return;
     setActingId(useTarget.inventoryId);
     setUseTarget(null);
+    const isMysteryBox = useTarget.type === "mystery_box";
+    if (isMysteryBox) {
+      setOpeningBox(useTarget);
+      setRevealedReward(null);
+    }
     try {
       const res = await fetch("/api/shop/use-item", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ inventoryId: useTarget.inventoryId }),
       });
-      if (!res.ok) throw new Error();
-      // Decrement quantity locally; remove if 0
-      setItems((prev) => prev
-        .map((i) => i.inventoryId === useTarget.inventoryId
-          ? { ...i, quantity: i.quantity - 1 } : i)
-        .filter((i) => i.quantity > 0)
-      );
-      showToast(`${useTarget.name} activated! 🎉`);
-    } catch {
-      showToast("Failed to use item");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to use item");
+      if (useTarget.type === "mystery_box") {
+        await fetch_();
+        if (!isRewardItem(data.reward)) {
+          throw new Error("The box opened, but its reward could not be displayed. Refresh your inventory.");
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 450));
+        setOpeningBox(null);
+        setRevealedReward(data.reward);
+      } else if (useTarget.type === "booster_xp" || useTarget.type === "booster_coin") {
+        await fetch_();
+        showToast(`${useTarget.name} activated!`);
+      } else if (useTarget.type === "streak_freeze") {
+        await fetch_();
+        showToast(`${data.quantityAdded} streak freeze${data.quantityAdded === 1 ? "" : "s"} added!`);
+      } else {
+        setItems((prev) => prev
+          .map((i) => i.inventoryId === useTarget.inventoryId
+            ? { ...i, quantity: i.quantity - 1 } : i)
+          .filter((i) => i.quantity > 0)
+        );
+        showToast(`${useTarget.name} activated! 🎉`);
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Failed to use item");
     } finally {
+      setOpeningBox(null);
       setActingId(null);
     }
-  }, [useTarget]);
+  }, [fetch_, useTarget]);
 
   // Show all items — no category or source filtering
   const filtered = items;
@@ -468,6 +692,14 @@ const fetch_ = useCallback(async () => {
         <UseModal item={useTarget}
           onConfirm={handleUseConfirm}
           onCancel={() => setUseTarget(null)} />
+      )}
+
+      {openingBox && <BoxOpeningOverlay item={openingBox} />}
+      {revealedReward && (
+        <RewardRevealOverlay
+          reward={revealedReward}
+          onClose={() => setRevealedReward(null)}
+        />
       )}
 
       {/* Toast */}

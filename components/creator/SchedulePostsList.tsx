@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function ScheduledPostsList({ posts }) {
+export function ScheduledPostsList({ posts }: { posts: any[] }) {
   const router = useRouter();
 
   async function handleCancel(postId: string) {
@@ -71,7 +71,7 @@ export function ScheduledPostsList({ posts }) {
   );
 }
 
-function ScheduledPostCard({ post, onCancel, onPublishNow }) {
+function ScheduledPostCard({ post, onCancel, onPublishNow }: { post: any; onCancel: (id: string) => void; onPublishNow: (id: string) => void }) {
   const scheduledDate = new Date(post.scheduledFor);
   const now = new Date();
   const hoursUntil = Math.max(0, (scheduledDate.getTime() - now.getTime()) / (1000 * 60 * 60));

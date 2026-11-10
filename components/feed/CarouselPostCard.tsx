@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
 const P      = "#ef3976";
-const GRAD   = `linear-gradient(135deg, ${V}, ${P})`;
 const CARD   = "#1a1635";
 const BORDER = "rgba(124,58,237,0.15)";
 const TEXT   = "#f0eaff";
@@ -109,7 +109,7 @@ function CarouselSlide({ item, isLocked }: { item: MediaItem; isLocked?: boolean
   const thumb = item.thumbnailUrl ?? (item.mediaType === "image" ? item.mediaUrl : null);
 
   return (
-    <div className="relative w-full h-full flex-shrink-0">
+    <div className="relative w-full h-full shrink-0">
       {item.mediaType === "video" ? (
         <video
           src={isLocked ? undefined : item.mediaUrl}
@@ -121,9 +121,10 @@ function CarouselSlide({ item, isLocked }: { item: MediaItem; isLocked?: boolean
           style={isLocked ? { filter: "blur(20px)", transform: "scale(1.1)" } : undefined}
         />
       ) : thumb ? (
-        <img
+        <Image
           src={thumb}
           alt=""
+          fill
           className="w-full h-full object-cover"
           style={isLocked ? { filter: "blur(20px)", transform: "scale(1.1)", opacity: 0.5 } : undefined}
         />
@@ -186,13 +187,13 @@ export function CarouselPostCard({
   };
 
   return (
-    <article className="rounded-[20px] border overflow-hidden flex flex-col"
+    <article className="rounded-4xl border overflow-hidden flex flex-col"
       style={{ background: CARD, borderColor: BORDER }}>
 
       {/* ── Creator header ── */}
       <div className="flex items-center gap-3 px-4 py-3.5">
         {/* Avatar */}
-        <button onClick={goProfile} className="flex-shrink-0">
+        <button onClick={goProfile} className="shrink-0">
           <div className="rounded-full overflow-hidden flex items-center justify-center font-black text-white"
             style={{
               width: 42, height: 42, fontSize: 15,
@@ -201,7 +202,7 @@ export function CarouselPostCard({
               boxShadow:  `0 0 8px ${r.glow}`,
             }}>
             {post.creatorAvatarUrl
-              ? <img src={post.creatorAvatarUrl} alt={post.creatorName} className="size-full object-cover" />
+              ? <Image src={post.creatorAvatarUrl} alt={post.creatorName} width={42} height={42} className="size-full object-cover" />
               : post.creatorName.charAt(0).toUpperCase()
             }
           </div>
@@ -214,7 +215,7 @@ export function CarouselPostCard({
               {post.creatorName}
             </button>
             {post.creatorIsVerified && (
-              <svg className="size-4 flex-shrink-0" viewBox="0 0 20 20" fill={r.color}>
+              <svg className="size-4 shrink-0" viewBox="0 0 20 20" fill={r.color}>
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z"/>
               </svg>
             )}
@@ -250,7 +251,7 @@ export function CarouselPostCard({
             className="flex h-full transition-transform duration-300 ease-out"
             style={{ transform: `translateX(-${slide * 100}%)` }}>
             {items.map((item) => (
-              <div key={item.sortOrder} className="w-full h-full flex-shrink-0">
+              <div key={item.sortOrder} className="w-full h-full shrink-0">
                 <CarouselSlide item={item} isLocked={post.isLocked} />
               </div>
             ))}

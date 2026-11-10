@@ -3,8 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { user, profiles, creators } from "@/db/schema";
-import { sql } from "drizzle-orm";
+import { user, profiles, creators, posts } from "@/db/schema";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { CreatorProfilePublic } from "@/components/profile/CreatorProfilePublic";
 
 interface ProfilePageProps {
@@ -26,115 +26,80 @@ export default async function UserProfilePage({ params }: ProfilePageProps) {
   }
 
   // Get profile for public view
-  const profileData = await db.execute<{
-    user_id: string;
-    name: string;
-    username: string;
-    bio: string | null;
-    avatar_url: string | null;
-    cover_url: string | null;
-    location: string | null;
-    website: string | null;
-    created_at: Date;
-    creator_id: string | null;
-    is_verified: boolean;
-    subscriber_count: number;
-    post_count: number;
-    standard_price: string | null;
-    vip_price: string | null;
-  }>(sql`
-    SELECT 
-      u.id as user_id,
-      u.name,
-      p.username,
-      p.bio,
-      p.avatar_url,
-      p.cover_url,
-      p.location,
-      p.website,
-      u.created_at,
-      c.id as creator_id,
-      c.is_verified,
-      c.subscriber_count,
-      c.post_count,
-      c.standard_price,
-      c.vip_price
-    FROM ${profiles} p
-    JOIN ${user} u ON p.id = u.id
-    LEFT JOIN ${creators} c ON u.id = c.user_id
-    WHERE p.username = ${username}
-  `);
+  const [profile] = await db
+    .select({
+      userId: user.id,
+      name: user.name,
+      googleImage: user.image,
+      username: profiles.username,
+      bio: profiles.bio,
+      avatarUrl: profiles.avatarUrl,
+      coverUrl: profiles.coverUrl,
+      location: profiles.location,
+      website: profiles.website,
+      createdAt: user.createdAt,
+      creatorId: creators.id,
+      isVerified: creators.isVerified,
+      subscriberCount: creators.subscriberCount,
+      postCount: creators.postCount,
+      standardPrice: creators.standardPrice,
+      vipPrice: creators.vipPrice,
+    })
+    .from(profiles)
+    .innerJoin(user, eq(profiles.id, user.id))
+    .leftJoin(creators, eq(user.id, creators.userId))
+    .where(eq(profiles.username, username))
+    .limit(1);
 
-  if (profileData.rows.length === 0) {
+  if (!profile) {
     notFound();
   }
 
-  const profile = profileData.rows[0];
-
   const profileFormatted = {
-    userId: profile.user_id,
+    userId: profile.userId,
     name: profile.name,
     username: profile.username,
     bio: profile.bio,
-    avatarUrl: profile.avatar_url,
-    coverUrl: profile.cover_url,
+    avatarUrl: profile.avatarUrl ?? profile.googleImage,
+    coverUrl: profile.coverUrl,
     location: profile.location,
     website: profile.website,
-    joinedAt: profile.created_at,
-    isVerified: profile.is_verified,
-    subscriberCount: profile.subscriber_count,
-    postCount: profile.post_count,
-    isCreator: !!profile.creator_id,
-    creatorId: profile.creator_id,
-    standardPrice: profile.standard_price ? parseFloat(profile.standard_price) : null,
-    vipPrice: profile.vip_price ? parseFloat(profile.vip_price) : null,
+    joinedAt: profile.createdAt,
+    isVerified: profile.isVerified ?? false,
+    subscriberCount: profile.subscriberCount ?? 0,
+    postCount: profile.postCount ?? 0,
+    isCreator: !!profile.creatorId,
+    creatorId: profile.creatorId,
+    // Standard price is stored as cents and VIP price as dollars; both equal the coin price at 100 coins per dollar.
+    standardPrice: profile.standardPrice != null ? profile.standardPrice : null,
+    vipPrice: profile.vipPrice != null ? Math.round(Number(profile.vipPrice) * 100) : null,
   };
 
-  // Public users see limited posts (only public ones)
-  const postsData = await db.execute<{
-    id: string;
-    title: string | null;
-    description: string | null;
-    media_type: string;
-    media_url: string;
-    thumbnail_url: string | null;
-    is_locked: boolean;
-    ppv_price: string | null;
-    like_count: number;
-    comment_count: number;
-    created_at: Date;
-  }>(sql`
-    SELECT 
-      p.id,
-      p.title,
-      p.description,
-      p.media_type,
-      p.media_url,
-      p.thumbnail_url,
-      p.is_locked,
-      p.ppv_price,
-      p.like_count,
-      p.comment_count,
-      p.created_at
-    FROM posts p
-    WHERE p.creator_id = ${profile.creator_id}
-      AND p.is_locked = false
-    ORDER BY p.created_at DESC
-    LIMIT 10
-  `);
+  // Public profiles show published posts, including locked previews.
+  const postsData = profile.creatorId
+    ? await db.select().from(posts)
+        .where(and(
+          eq(posts.creatorId, profile.creatorId),
+          eq(posts.status, "published"),
+        ))
+        .orderBy(desc(sql`coalesce(${posts.publishedAt}, ${posts.createdAt})`), desc(posts.createdAt))
+        .limit(10)
+    : [];
 
-  const formattedPosts = postsData.rows.map(post => ({
+  const formattedPosts = postsData.map((post) => ({
     id: post.id,
+    creatorId: post.creatorId,
     title: post.title,
     description: post.description,
-    mediaType: post.media_type,
-    mediaUrl: post.media_url,
-    thumbnailUrl: post.thumbnail_url,
-    isLocked: post.is_locked,
-    ppvPrice: post.ppv_price ? parseFloat(post.ppv_price) : null,
-    likeCount: post.like_count,
-    commentCount: post.comment_count,
-    createdAt: post.created_at,
+    mediaType: post.mediaType as "image" | "video",
+    mediaUrl: post.mediaUrl,
+    thumbnailUrl: post.thumbnailUrl,
+    isLocked: post.isLocked,
+    ppvPrice: post.ppvPrice ? Number(post.ppvPrice) : null,
+    status: post.status,
+    likeCount: post.likeCount,
+    commentCount: post.commentCount,
+    createdAt: post.createdAt,
     isLiked: false,
   }));
 
@@ -153,23 +118,16 @@ export default async function UserProfilePage({ params }: ProfilePageProps) {
 export async function generateMetadata({ params }: ProfilePageProps) {
   const { username } = await params;
   
-  const profileData = await db.execute<{
-    name: string;
-    bio: string | null;
-  }>(sql`
-    SELECT 
-      u.name,
-      p.bio
-    FROM ${profiles} p
-    JOIN ${user} u ON p.id = u.id
-    WHERE p.username = ${username}
-  `);
+  const [profile] = await db
+    .select({ name: user.name, bio: profiles.bio })
+    .from(profiles)
+    .innerJoin(user, eq(profiles.id, user.id))
+    .where(eq(profiles.username, username))
+    .limit(1);
 
-  if (profileData.rows.length === 0) {
+  if (!profile) {
     return { title: "Profile Not Found" };
   }
-
-  const profile = profileData.rows[0];
 
   return {
     title: `${profile.name} (@${username}) - FanVault`,

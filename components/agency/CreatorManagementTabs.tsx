@@ -11,10 +11,24 @@ import { SettingsTab } from "./tabs/SettingsTab";
 
 type TabType = "overview" | "posts" | "messages" | "subscribers" | "analytics" | "settings";
 
-export function CreatorManagementTabs({ creator, stats, agencyId }) {
+interface Creator {
+  id: string;
+  userId: string;
+  userName: string;
+  standardPrice: number | null;
+  vipPrice: number | null;
+  isVerified: boolean;
+  [key: string]: any;
+}
+
+interface Stats {
+  [key: string]: any;
+}
+
+export function CreatorManagementTabs({ creator, stats, agencyId }: { creator: Creator; stats: Stats; agencyId: string }) {
   const [activeTab, setActiveTab] = useState<TabType>("overview");
 
-  const tabs = [
+  const tabs: Array<{ id: TabType; label: string; icon: string }> = [
     { id: "overview", label: "Overview", icon: "📊" },
     { id: "posts", label: "Posts", icon: "📸" },
     { id: "messages", label: "Messages", icon: "💬" },
@@ -30,7 +44,7 @@ export function CreatorManagementTabs({ creator, stats, agencyId }) {
         {tabs.map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id as TabType)}
+            onClick={() => setActiveTab(tab.id)}
             className={`px-6 py-3 rounded-lg font-semibold transition-all whitespace-nowrap ${
               activeTab === tab.id
                 ? "bg-linear-to-r from-pink-500 to-purple-600 text-white"

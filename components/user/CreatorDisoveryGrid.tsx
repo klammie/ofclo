@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { emitStatusXpEarned } from "@/lib/status-xp.client";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -220,7 +221,9 @@ function CreatorCard({ creator, currentUserId }: { creator: CreatorCardData; cur
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ creatorId: creator.id, tier }),
       });
-      if (!res.ok) throw new Error((await res.json()).error ?? "Failed");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed");
+      emitStatusXpEarned(data.statusXpAwarded);
       setSubscribed(true);
       router.refresh();
     } catch (e: any) {
@@ -287,7 +290,7 @@ function CreatorCard({ creator, currentUserId }: { creator: CreatorCardData; cur
               <span>{creator.postCount}</span>
             </span>
             <span className="ml-auto text-[10px] font-black" style={{ color: r.color }}>
-              {creator.standardPrice === 0 ? "Free" : `$${creator.standardPrice.toFixed(2)}/mo`}
+              {creator.standardPrice === 0 ? "Free" : `${Math.round(creator.standardPrice)} coins/mo`}
             </span>
           </div>
         </div>
@@ -376,13 +379,13 @@ function CreatorCard({ creator, currentUserId }: { creator: CreatorCardData; cur
                   color: r.color,
                   opacity: isSubscribing ? 0.6 : 1,
                 }}>
-                {isSubscribing ? "Subscribing…" : creator.standardPrice === 0 ? "Follow Free" : `Subscribe · $${creator.standardPrice.toFixed(2)}/mo`}
+                {isSubscribing ? "Subscribing…" : creator.standardPrice === 0 ? "Follow Free" : `Subscribe · ${Math.round(creator.standardPrice)} coins/mo`}
               </button>
               {creator.vipPrice > creator.standardPrice && (
                 <button onClick={() => handleSubscribe("vip")} disabled={isSubscribing}
                   className="w-full py-2 rounded-xl text-[12px] font-black"
                   style={{ background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#fbbf24", opacity: isSubscribing ? 0.6 : 1 }}>
-                  ⭐ VIP · ${creator.vipPrice.toFixed(2)}/mo
+                  ⭐ VIP · {Math.round(creator.vipPrice)} coins/mo
                 </button>
               )}
             </>

@@ -2,6 +2,7 @@
 
 import { db } from "@/db/index";
 import { profiles, creators } from "@/db/schema";
+import { getDefaultAgencyId, linkCreatorToAgency } from "@/lib/agency-assignment";
 import { 
   applyForCreatorSchema,
   updateCreatorAccountSchema,
@@ -12,10 +13,8 @@ import {
 } from "@/lib/validation";
 import { auth } from "@/app/lib/auth";
 import { headers } from "next/headers";
-import { eq, InferInsertModel } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-
-type CreatorAccountInsert = InferInsertModel<typeof creators>;
 
 async function getSession() {
   const session = await auth.api.getSession({
@@ -58,18 +57,22 @@ export async function applyForCreator(data: ApplyForCreatorInput) {
 
     // Validate input
     const validated = applyForCreatorSchema.parse(data);
+    const agencyId = await getDefaultAgencyId();
 
     // Create creator account application
     const [creator] = await db
       .insert(creators)
       .values({
         userId: session.user.id,
+        agencyId,
         bio: validated.applicationReason, // map to bio
         standardPrice: validated.subscriptionPrice, // schema uses decimal
         status: "pending",
         isVerified: false,
       })
       .returning();
+
+    await linkCreatorToAgency(creator.id, agencyId);
 
     revalidatePath("/creator/apply");
     revalidatePath("/profile");
@@ -175,8 +178,8 @@ export async function reviewCreatorApplication(
     const [creator] = await db
       .update(creators)
       .set({
-        status: validated.status, // must match creatorStatusEnum
-        isVerified: validated.status === "active", // schema uses isVerified
+        status: validated.status === "approved" ? "active" : "rejected",
+        isVerified: validated.status === "approved",
         updatedAt: new Date(),
       })
       .where(eq(creators.id, creatorId))

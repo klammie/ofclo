@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { subscriptions, creators, transactions } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
-import { verifyWebhookSignature, type MaxelPayWebhookEvent } from "@/lib/maxelpay";
+import { subscriptions } from "@/db/schema";
+import { verifyWebhookSignature, type MaxelPayWebhookEvent } from "@/lib/nowpayments";
 
 export async function POST(req: NextRequest) {
-  const rawBody  = await req.text();
-  const signature = req.headers.get("x-maxelpay-signature") ?? "";
-
+  const rawBody = await req.text();
+  const signature = req.headers.get("x-nowpayments-sig") ?? "";
   if (!verifyWebhookSignature(rawBody, signature)) {
-    console.warn("[MaxelPay Webhook] Invalid signature — rejected");
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
@@ -20,57 +18,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const { orderId, status, currency, network } = event;
+  if (typeof event.orderId === "string") {
+    const [subscription] = await db.select()
+      .from(subscriptions)
+      .where(eq(subscriptions.maxelpayOrderId, event.orderId))
+      .limit(1);
 
-  const [sub] = await db
-    .select()
-    .from(subscriptions)
-    .where(eq(subscriptions.maxelpayOrderId, orderId))
-    .limit(1);
-
-  if (!sub) {
-    console.warn(`[MaxelPay] Unknown orderId: ${orderId}`);
-    return NextResponse.json({ received: true });
-  }
-
-  if (status === "completed") {
-    await db
-      .update(subscriptions)
-      .set({
-        paymentStatus:  "completed",
-        cryptoCurrency: currency,
-        cryptoNetwork:  network,
-        status:         "active",
-        updatedAt:      new Date(),
-      })
-      .where(eq(subscriptions.id, sub.id));
-
-    await db
-      .update(creators)
-      .set({
-        subscriberCount: sql`${creators.subscriberCount} + 1`,
-        updatedAt: new Date(),
-      })
-      .where(eq(creators.id, sub.creatorId));
-
-    await db.insert(transactions).values({
-      userId:      sub.userId,
-      type:        "subscription",
-      amount:      sub.priceAtSubscription,
-      description: `Subscription payment — ${currency} on ${network}`,
-      maxelpayRef: orderId,
-    });
-
-  } else if (status === "failed" || status === "expired") {
-    await db
-      .update(subscriptions)
-      .set({
-        paymentStatus: status,
-        status:        "cancelled",
-        cancelledAt:   new Date(),
-        updatedAt:     new Date(),
-      })
-      .where(eq(subscriptions.id, sub.id));
+    if (subscription?.paymentStatus === "initiated") {
+      await db.update(subscriptions)
+        .set({
+          paymentStatus: "failed",
+          status: "cancelled",
+          cancelledAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(subscriptions.id, subscription.id));
+    }
   }
 
   return NextResponse.json({ received: true });

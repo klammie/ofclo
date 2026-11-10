@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { notifications, subscriptions, profiles, creators } from "@/db/schema";
+import { notifications, subscriptions } from "@/db/schema";
 import { and, eq, desc, lt, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import type {
@@ -7,7 +7,7 @@ import type {
   NotificationSummary,
   NotificationType,
   NotificationPriority,
-} from "@/types/notifications";
+} from "@/lib/types";
 
 // ─── Map DB row → Notification ────────────────────────────────────────────────
 
@@ -47,7 +47,7 @@ export async function getUserNotifications(
     }),
 
     db
-      .select({ count: sql<number>`count(*)::int` })
+      .select({ count: sql<number>`count(*)` })
       .from(notifications)
       .where(and(eq(notifications.userId, userId), eq(notifications.isRead, false))),
   ]);

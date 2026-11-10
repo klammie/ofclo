@@ -1,12 +1,12 @@
 // app/api/admin/payouts/initiate/route.ts
-// Initiates a single payout to a creator's wallet via MaxelPay
+// Initiates a single payout to a creator's wallet via NowPayments
 
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { creators, user, payouts, creatorWallets } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-import { initiatePayout, generateOrderId } from "@/lib/maxelpay";
+import { initiatePayout, generateOrderId, resolveCheapestNetwork } from "@/lib/nowpayments";
 
 const PLATFORM_FEE_RATE = 0.20; // 20%
 
@@ -90,18 +90,20 @@ export async function POST(req: NextRequest) {
     .returning();
 
   try {
-    // Initiate MaxelPay crypto payout
+    const selectedNetwork = resolveCheapestNetwork(wallet.currency, wallet.network);
+
+    // Initiate NowPayments crypto payout
     const result = await initiatePayout({
       payoutId: payoutRecord.id,
       amountUsd: netAmount,
       destinationAddress: wallet.address,
       currency: wallet.currency,
-      network: wallet.network,
+      network: selectedNetwork,
       creatorEmail: creatorUser.email,
       creatorName: creatorUser.name,
     });
 
-    // Update payout record with MaxelPay transfer ID
+    // Update payout record with NowPayments transfer ID
     await db
       .update(payouts)
       .set({ maxelpayTransferId: result.transferId, updatedAt: new Date() })
@@ -112,7 +114,7 @@ export async function POST(req: NextRequest) {
       transferId: result.transferId,
       netAmount: netAmount.toFixed(2),
       cryptoCurrency: wallet.currency,
-      network: wallet.network,
+      network: selectedNetwork,
     });
 
   } catch (err) {
@@ -122,7 +124,7 @@ export async function POST(req: NextRequest) {
       .set({ status: "failed", updatedAt: new Date() })
       .where(eq(payouts.id, payoutRecord.id));
 
-    console.error("[MaxelPay] Payout initiation failed:", err);
+    console.error("[NowPayments] Payout initiation failed:", err);
     
     return NextResponse.json(
       { 

@@ -1,7 +1,6 @@
 // app/dashboard/agency/layout.tsx
 // Server component — reads the impersonation cookie and conditionally
 // renders the ImpersonationBanner at the very top of every agency page.
-
 import { cookies } from "next/headers";
 import { db } from "@/db";
 import { user, profiles } from "@/db/schema";
@@ -12,7 +11,7 @@ export default async function AgencyLayout({ children }: { children: React.React
   const cookieStore = await cookies();
   const impersonatingUserId = cookieStore.get("impersonating_user_id")?.value ?? null;
 
-  // Look up the impersonated creator's name to show in the banner
+  // Look up the impersonated creator's name for the banner
   let creatorName: string | undefined;
   if (impersonatingUserId) {
     try {
@@ -27,10 +26,8 @@ export default async function AgencyLayout({ children }: { children: React.React
   }
 
   return (
-    <div className="min-h-screen" style={{ background: "#0d0d1a" }}>
-      {impersonatingUserId && (
-        <ImpersonationBanner creatorName={creatorName} />
-      )}
+    <div className="min-h-dvh bg-zinc-950 text-zinc-100 antialiased">
+      {impersonatingUserId && <ImpersonationBanner creatorName={creatorName} />}
       {children}
     </div>
   );

@@ -5,6 +5,8 @@ import { BlobServiceClient } from "@azure/storage-blob";
 
 const connectionString = process.env.AZURE_STORAGE_CONNECTION_STRING;
 
+export const runtime = "nodejs";
+
 if (!connectionString) {
   console.error("⚠️ AZURE_STORAGE_CONNECTION_STRING is not set");
 }
@@ -25,7 +27,7 @@ async function uploadBufferToAzure(
 }
 
 export async function POST(req: NextRequest) {
-  const { session, error } = await assertRole(req, "creator", "agency");
+  const { error } = await assertRole(req, "creator", "agency");
   if (error) return error;
 
   try {
@@ -52,17 +54,18 @@ export async function POST(req: NextRequest) {
 
     const bytes  = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
+    const thumbnailBuffer = thumb
+      ? Buffer.from(await thumb.arrayBuffer())
+      : null;
 
     // Upload main file
     const url = await uploadBufferToAzure(buffer, filename, file.type, "posts");
 
-    let thumbnailUrl: string | undefined = undefined;
-    if (thumb) {
-      const thumbBytes  = await thumb.arrayBuffer();
-      const thumbBuffer = Buffer.from(thumbBytes);
+    let thumbnailUrl: string | undefined;
+    if (thumbnailBuffer) {
       const thumbFilename = `${timestamp}-${randomString}-thumb.jpg`;
       thumbnailUrl = await uploadBufferToAzure(
-        thumbBuffer,
+        thumbnailBuffer,
         thumbFilename,
         "image/jpeg",
         "thumbnails"

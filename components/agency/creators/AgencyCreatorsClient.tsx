@@ -6,12 +6,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AddCreatorButton } from "./AddCreatorButton";
 import { AgencyCreateCampaignButton } from "@/components/campaigns/AgencyCreateCampaignButton";
+import Image from "next/image";
 
 const V      = "#7c3aed";
-const P      = "#ef3976";
-const GRAD   = `linear-gradient(135deg, ${V}, ${P})`;
 const CARD   = "#1a1635";
-const SURF   = "#13112b";
 const BORDER = "rgba(124,58,237,0.18)";
 const TEXT   = "#f0eaff";
 const MUTED  = "rgba(240,234,255,0.45)";
@@ -53,10 +51,10 @@ function CreatorRow({ creator }: { creator: CreatorListItem }) {
       className="flex items-center gap-4 rounded-[18px] border p-4 text-left w-full transition-all hover:opacity-90 active:scale-[0.99]"
       style={{ background: CARD, borderColor: BORDER }}
     >
-      <div className="size-14 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center font-black text-white text-[18px]"
+      <div className="size-14 rounded-full overflow-hidden shrink-0 flex items-center justify-center font-black text-white text-[18px]"
         style={{ background: creator.avatarUrl ? "transparent" : placeholderGrad(creator.creatorId), border: `2px solid ${V}50` }}>
         {creator.avatarUrl
-          ? <img src={creator.avatarUrl} className="size-full object-cover" alt={creator.name} />
+          ? <Image src={creator.avatarUrl} width={56} height={56} className="size-full object-cover" alt={creator.name} />
           : creator.name.charAt(0).toUpperCase()
         }
       </div>
@@ -65,7 +63,7 @@ function CreatorRow({ creator }: { creator: CreatorListItem }) {
         <div className="flex items-center gap-1.5">
           <p className="text-[14px] font-black truncate" style={{ color: TEXT }}>{creator.name}</p>
           {creator.isVerified && (
-            <svg className="size-4 flex-shrink-0" viewBox="0 0 20 20" fill="#38bdf8">
+            <svg className="size-4 shrink-0" viewBox="0 0 20 20" fill="#38bdf8">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z"/>
             </svg>
           )}
@@ -73,7 +71,7 @@ function CreatorRow({ creator }: { creator: CreatorListItem }) {
         <p className="text-[11px]" style={{ color: MUTED }}>@{creator.username}</p>
       </div>
 
-      <div className="hidden sm:flex items-center gap-5 flex-shrink-0">
+      <div className="hidden sm:flex items-center gap-5 shrink-0">
         <div className="text-right">
           <p className="text-[14px] font-black" style={{ color: TEXT }}>{fmt(creator.subscriberCount)}</p>
           <p className="text-[9px] font-bold uppercase tracking-wider" style={{ color: MUTED }}>Subs</p>
@@ -84,13 +82,13 @@ function CreatorRow({ creator }: { creator: CreatorListItem }) {
         </div>
         <div className="text-right">
           <p className="text-[14px] font-black" style={{ color: TEXT }}>
-            {creator.standardPrice != null ? `$${creator.standardPrice.toFixed(2)}` : "–"}
+            {creator.standardPrice != null ? `${Math.round(creator.standardPrice)} coins` : "–"}
           </p>
           <p className="text-[9px] font-bold uppercase tracking-wider" style={{ color: MUTED }}>/mo</p>
         </div>
       </div>
 
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={MUTED} strokeWidth="2" strokeLinecap="round" className="flex-shrink-0">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={MUTED} strokeWidth="2" strokeLinecap="round" className="shrink-0">
         <path d="M9 18l6-6-6-6"/>
       </svg>
     </button>
@@ -154,7 +152,7 @@ export function AgencyCreatorsClient({ initialCreators }: { initialCreators: Cre
 
       {/* List */}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center gap-4 py-20 text-center rounded-[20px] border" style={{ background: CARD, borderColor: BORDER }}>
+        <div className="flex flex-col items-center gap-4 py-20 text-center rounded-4xl border" style={{ background: CARD, borderColor: BORDER }}>
           <span className="text-5xl">{search ? "🔍" : "👥"}</span>
           <div>
             <p className="text-[16px] font-black" style={{ color: TEXT }}>

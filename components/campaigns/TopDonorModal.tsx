@@ -3,8 +3,8 @@
 
 import { useState, useEffect } from "react";
 
-export function TopDonorsModal({ campaignId, onClose }) {
-  const [topDonors, setTopDonors] = useState([]);
+export function TopDonorsModal({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
+  const [topDonors, setTopDonors] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {

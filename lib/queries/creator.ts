@@ -5,11 +5,12 @@
 import { db } from "@/db";
 import {
   user, creators, posts, subscriptions, tips, ppvUnlocks,
-  transactions, creatorWallets, profiles,
+  creatorWallets, profiles,
 } from "@/db/schema";
-import { eq, desc, count, sum, and, gte, sql, SQL } from "drizzle-orm";
+import { eq, desc, count, sum, and, sql, SQL } from "drizzle-orm";
+import { cache } from "react";
 import type {
-  Post, Subscription, TipWithSender, StatItem, CreatorEarningsBreakdown,
+  TipWithSender, StatItem, CreatorEarningsBreakdown,
   SubscriberWithDetails, PostWithStats,
 } from "@/lib/types";
 
@@ -24,7 +25,6 @@ export async function getCreatorStats(creatorId: string): Promise<StatItem[]> {
 
   const [
     [{ monthlyRevenue }],
-    [{ totalRevenue }],
     [{ subscriberCount }],
     [{ postCount }],
     [{ viewCount }],
@@ -57,12 +57,6 @@ export async function getCreatorStats(creatorId: string): Promise<StatItem[]> {
         )
       `.as("monthly_revenue")
     }).from(sql`(SELECT 1) as dummy`),
-
-    // Total all-time revenue
-    db.select({ totalRevenue: creators.totalEarnings })
-      .from(creators)
-      .where(eq(creators.id, creatorId))
-      .limit(1),
 
     // Active subscribers
     db.select({ subscriberCount: count() })
@@ -127,15 +121,15 @@ export async function getCreatorPosts(
   page = 1,
   pageSize = 12,
   filters?: {
-    isPublished?: boolean;
+    status?: string;
     isLocked?: boolean;
   }
 ): Promise<{ posts: PostWithStats[]; total: number }> {
   const offset = (page - 1) * pageSize;
 
   const conditions: SQL[] = [eq(posts.creatorId, creatorId)];
-  if (filters?.isPublished !== undefined) {
-    conditions.push(eq(posts.isLocked, filters.isPublished));
+  if (filters?.status !== undefined) {
+    conditions.push(eq(posts.status, filters.status));
   }
   if (filters?.isLocked !== undefined) {
     conditions.push(eq(posts.isLocked, filters.isLocked));
@@ -160,7 +154,7 @@ export async function getCreatorPosts(
     })
     .from(posts)
     .where(and(...conditions))
-    .orderBy(desc(posts.createdAt))
+    .orderBy(desc(sql`coalesce(${posts.publishedAt}, ${posts.createdAt})`), desc(posts.createdAt))
     .limit(pageSize)
     .offset(offset);
 
@@ -172,7 +166,7 @@ export async function getCreatorPosts(
   const mapped: PostWithStats[] = rows.map(r => ({
     ...r.post,
     unlockCount: r.unlockCount ?? 0,
-    revenue: Number(r.revenue ?? 0),
+    revenue: r.revenue ?? "0",
   }));
 
   return { posts: mapped, total: total ?? 0 };
@@ -206,7 +200,7 @@ export async function getPostDetails(creatorId: string, postId: string) {
   return {
     ...post.post,
     unlockCount: post.unlockCount ?? 0,
-    revenue: Number(post.revenue ?? 0),
+    revenue: post.revenue ?? "0",
   };
 }
 
@@ -227,7 +221,7 @@ export async function getCreatorSubscribers(
     ? sql`AND s.tier = ${tierFilter}`
     : sql``;
 
-  const results = await db.execute<{
+  const results = await db.all<{
     subscription_id: string;
     user_id: string;
     user_name: string;
@@ -236,8 +230,8 @@ export async function getCreatorSubscribers(
     avatar_url: string | null;
     tier: "standard" | "vip";
     status: string;
-    subscribed_at: Date;
-    total_spent: string;  // ← This comes as string from DECIMAL
+    subscribed_at: number;
+    total_spent: string | number;
     tip_count: number;
   }>(sql`
     SELECT 
@@ -245,12 +239,12 @@ export async function getCreatorSubscribers(
       u.id as user_id,
       u.name as user_name,
       u.email as user_email,
-      COALESCE(p.username, SPLIT_PART(u.email, '@', 1)) as username,
+      COALESCE(p.username, substr(u.email, 1, instr(u.email, '@') - 1)) as username,
       p.avatar_url,
       s.tier,
       s.status,
       s.created_at as subscribed_at,
-      COALESCE(s.price_at_subscription::decimal, 0)::text as total_spent,
+      COALESCE(s.price_at_subscription, 0) as total_spent,
       0 as tip_count
     FROM ${subscriptions} s
     JOIN ${user} u ON s.user_id = u.id
@@ -263,15 +257,15 @@ export async function getCreatorSubscribers(
     OFFSET ${offset}
   `);
 
-  const countResult = await db.execute<{ count: number }>(sql`
-    SELECT COUNT(*)::int as count
+  const countResult = await db.all<{ count: number }>(sql`
+    SELECT COUNT(*) as count
     FROM ${subscriptions} s
     WHERE s.creator_id = ${creatorId}
       AND s.status = 'active'
       ${tierCondition}
   `);
 
-  const subscribers: SubscriberWithDetails[] = results.rows.map(row => ({
+  const subscribers: SubscriberWithDetails[] = results.map(row => ({
     subscriptionId: row.subscription_id,
     userId: row.user_id,
     name: row.user_name,
@@ -280,14 +274,14 @@ export async function getCreatorSubscribers(
     avatarUrl: row.avatar_url,
     tier: row.tier,
     status: row.status,
-    totalSpent: parseFloat(row.total_spent),  // ✅ Convert string to number
+    totalSpent: Number(row.total_spent),
     tipCount: row.tip_count,
-    subscribedAt: row.subscribed_at,
+    subscribedAt: new Date(row.subscribed_at),
   }));
 
   return {
     subscribers,
-    total: countResult.rows[0]?.count || 0,
+    total: countResult[0]?.count || 0,
   };
 }
 
@@ -318,10 +312,10 @@ export async function getRecentTips(
 
   return rows.map(r => ({
     ...r.tip,
-    sender: r.tip.isAnonymous ? null : (r.sender ? {
+    sender: r.sender ? {
       displayName: r.sender.name,
       avatarUrl: r.senderProfile?.avatarUrl ?? r.sender.image ?? null,
-    } : null),
+    } : null,
   })) as TipWithSender[];
 }
 
@@ -391,60 +385,51 @@ export async function getCreatorEarningsBreakdown(
 
 /** Get monthly earnings chart data (last 12 months) */
 export async function getCreatorEarningsChart(creatorId: string) {
-  const rows = await db.execute<{ month: string; total: string }>(sql`
-    WITH months AS (
-      SELECT TO_CHAR(date_trunc('month', NOW() - INTERVAL '${sql.raw(
-        "n"
-      )} month'), 'YYYY-MM') as month
-      FROM generate_series(0, 11) as n
-    ),
-    earnings AS (
-      SELECT 
-        TO_CHAR(date_trunc('month', created_at), 'YYYY-MM') as month,
-        SUM(amount)::text as total
+  const now = new Date();
+  const firstMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+  const cutoff = firstMonth.getTime();
+  const rows = await db.all<{ month: string; total: number | string }>(sql`
+    SELECT month, SUM(total) as total
+    FROM (
+      SELECT strftime('%Y-%m', ${tips.createdAt} / 1000, 'unixepoch') as month,
+             SUM(${tips.amount}) as total
       FROM ${tips}
       WHERE ${tips.toCreatorId} = ${creatorId}
         AND ${tips.status} = 'completed'
-        AND ${tips.createdAt} >= NOW() - INTERVAL '12 months'
-      GROUP BY 1
-      
+        AND ${tips.createdAt} >= ${cutoff}
+      GROUP BY month
       UNION ALL
-      
-      SELECT 
-        TO_CHAR(date_trunc('month', created_at), 'YYYY-MM') as month,
-        SUM(amount_paid)::text as total
+      SELECT strftime('%Y-%m', ${ppvUnlocks.createdAt} / 1000, 'unixepoch') as month,
+             SUM(${ppvUnlocks.amountPaid}) as total
       FROM ${ppvUnlocks}
       WHERE ${ppvUnlocks.postId} IN (
-        SELECT id FROM ${posts} WHERE creator_id = ${creatorId}
+        SELECT ${posts.id} FROM ${posts} WHERE ${posts.creatorId} = ${creatorId}
       )
-      AND ${ppvUnlocks.paymentStatus} = 'completed'
-      AND ${ppvUnlocks.createdAt} >= NOW() - INTERVAL '12 months'
-      GROUP BY 1
-      
+        AND ${ppvUnlocks.paymentStatus} = 'completed'
+        AND ${ppvUnlocks.createdAt} >= ${cutoff}
+      GROUP BY month
       UNION ALL
-      
-      SELECT 
-        TO_CHAR(date_trunc('month', created_at), 'YYYY-MM') as month,
-        SUM(price_at_subscription)::text as total
+      SELECT strftime('%Y-%m', ${subscriptions.createdAt} / 1000, 'unixepoch') as month,
+             SUM(${subscriptions.priceAtSubscription}) as total
       FROM ${subscriptions}
       WHERE ${subscriptions.creatorId} = ${creatorId}
         AND ${subscriptions.paymentStatus} = 'completed'
-        AND ${subscriptions.createdAt} >= NOW() - INTERVAL '12 months'
-      GROUP BY 1
-    )
-    SELECT 
-      m.month,
-      COALESCE(SUM(e.total::numeric), 0)::text as total
-    FROM months m
-    LEFT JOIN earnings e ON m.month = e.month
-    GROUP BY m.month
-    ORDER BY m.month ASC
+        AND ${subscriptions.createdAt} >= ${cutoff}
+      GROUP BY month
+    ) earnings
+    GROUP BY month
+    ORDER BY month ASC
   `);
+  const revenueByMonth = new Map(rows.map((row) => [row.month, Number(row.total)]));
 
-  return rows.rows.map(r => ({
-    month: r.month,
-    revenue: Number(r.total),
-  }));
+  return Array.from({ length: 12 }, (_, index) => {
+    const month = new Date(Date.UTC(
+      firstMonth.getUTCFullYear(),
+      firstMonth.getUTCMonth() + index,
+      1,
+    )).toISOString().slice(0, 7);
+    return { month, revenue: revenueByMonth.get(month) ?? 0 };
+  });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -470,3 +455,15 @@ export async function getCreatorPendingPayout(creatorId: string) {
 
   return Number(creator?.pendingPayout ?? 0);
 }
+
+// lib/queries/creator.ts — add this
+
+
+export const getCreatorByUserId = cache(async (userId: string) => {
+  const [creator] = await db
+    .select()
+    .from(creators)
+    .where(eq(creators.userId, userId))
+    .limit(1);
+  return creator ?? null;
+});

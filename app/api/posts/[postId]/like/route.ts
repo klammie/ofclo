@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { recordQuestAction } from "@/lib/quest-progress.service";
 import { db } from "@/db";
-import { likes, posts, creators, notifications } from "@/db/schema";
+import { likes, posts, creators, notifications, agencies } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
@@ -38,7 +38,10 @@ export async function POST(
     .set({ likeCount: sql`like_count + 1` })
     .where(eq(posts.id, postId));
 
-  await recordQuestAction(session.user.id, "like_post").catch(() => {});
+  const questReward = await recordQuestAction(session.user.id, "like_post").catch(() => ({
+    completed: [],
+    statusXpAwarded: 0,
+  }));
 
   // ── Notify the creator (and their agency) ──────────────────────────────────
   // Don't notify if the creator liked their own post
@@ -100,5 +103,5 @@ export async function POST(
     console.error("[like] notification error:", e);
   }
 
-  return NextResponse.json({ liked: true });
+  return NextResponse.json({ liked: true, statusXpAwarded: questReward.statusXpAwarded });
 }

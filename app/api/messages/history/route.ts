@@ -7,8 +7,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { messages } from "@/db/schema";
-import { and, eq, or, desc, lt } from "drizzle-orm";
+import { messages, ppvPurchases } from "@/db/schema";
+import { and, eq, or, desc, inArray } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -40,19 +40,50 @@ export async function GET(req: NextRequest) {
       .limit(limit);
 
     // Return in chronological order (oldest first)
-    const ordered = history.reverse().map((m) => ({
+    const purchases = history.length > 0
+      ? await db.select({
+          messageId: ppvPurchases.messageId,
+          userId: ppvPurchases.userId,
+          giftName: ppvPurchases.giftName,
+          giftIcon: ppvPurchases.giftIcon,
+          giftRarity: ppvPurchases.giftRarity,
+          liked: ppvPurchases.liked,
+        }).from(ppvPurchases)
+          .where(inArray(ppvPurchases.messageId, history.map((message) => message.id)))
+      : [];
+    const purchasesByMessage = new Map(purchases.map((purchase) => [purchase.messageId, purchase]));
+
+    const ordered = history.reverse().map((m) => {
+      const purchase = purchasesByMessage.get(m.id);
+      const isLockedPpv = m.isPpv
+        && m.fromUserId !== session.user.id
+        && purchase?.userId !== session.user.id;
+      return ({
       id:          m.id,
       fromUserId:  m.fromUserId,
       toUserId:    m.toUserId,
       content:     m.content,
       mediaType:   m.mediaType,
-      mediaUrl:    m.mediaUrl,
+      mediaUrl:    isLockedPpv
+        ? null
+        : m.mediaUrl,
+      thumbnailUrl: isLockedPpv && m.mediaType === "video" &&
+        (!m.thumbnailUrl || m.thumbnailUrl === m.mediaUrl)
+        ? `/api/messages/thumbnail?messageId=${encodeURIComponent(m.id)}`
+        : isLockedPpv && m.thumbnailUrl === m.mediaUrl
+          ? null
+          : m.thumbnailUrl,
       isPpv:       m.isPpv,
       ppvPrice:    m.ppvPrice,
       isRead:      m.isRead,
       createdAt:   m.createdAt.toISOString(),
-      isUnlocked:  false,
-    }));
+      isUnlocked:  purchase?.userId === session.user.id,
+      isLiked:     purchase?.userId === session.user.id && purchase.liked,
+      ppvGift: purchase?.giftName
+        ? { name: purchase.giftName, icon: purchase.giftIcon ?? "", rarity: purchase.giftRarity ?? "common" }
+        : null,
+    });
+    });
 
     // Auto-mark as read in background
     db.update(messages)

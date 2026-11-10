@@ -18,9 +18,17 @@ import type {
   BuyCoinsRequest,
   BuyCoinsResponse,
 } from "@/lib/types";
-import { createPaymentSession, maxelpayCallbackUrl, maxelpayPublicUrl } from "@/lib/maxelpay";
+import {
+  createPaymentSession,
+  maxelpayPublicUrl,
+  normalizeCryptoSymbol,
+  nowpaymentsIpnUrl,
+  pickNowPaymentsRedirect,
+} from "@/lib/nowpayments";
 import { maxelpaySessions } from "@/db/schema";
  import { userCoinBalance } from "@/db/schema"; // add this import if not already there
+import { getUserCoinBalance } from "@/lib/shop.service";
+import { MIN_CRYPTO_COIN_PURCHASE_CENTS } from "@/lib/wallet.constants";
 
 
 // ─── Platform fee (%) ─────────────────────────────────────────────────────────
@@ -45,12 +53,15 @@ export async function getOrCreateWallet(userId: string) {
 // ─── Get wallet balance ───────────────────────────────────────────────────────
 
 export async function getWalletBalance(userId: string): Promise<WalletBalance> {
-  const wallet = await getOrCreateWallet(userId);
+  const [wallet, coinsBalance] = await Promise.all([
+    getOrCreateWallet(userId),
+    getUserCoinBalance(userId),
+  ]);
   if (!wallet) throw new Error("SERVER_ERROR");
 
   return {
     usdBalance:        wallet.usdBalance,
-    coinsBalance:      wallet.coinsBalance,
+    coinsBalance,
     pendingBalance:    wallet.pendingBalance,
     lifetimeDeposited: wallet.lifetimeDeposited,
     lifetimeSpent:     wallet.lifetimeSpent,
@@ -106,21 +117,25 @@ export async function getCoinPackages(): Promise<CoinPackage[]> {
   }));
 }
 
-// ─── Initiate deposit (card → Maxelpay, crypto → invoice) ────────────────────
+// ─── Initiate deposit (card → NowPayments, crypto → invoice) ────────────────────
 
 
 
 
 
-// ── Initiate deposit (card → MaxelPay checkout session) ──────────────────────
+// ── Initiate deposit (card → NowPayments checkout session) ─────────────────────
 export async function initiateDeposit(
   userId: string,
   req: DepositRequest
 ): Promise<DepositResponse> {
   if (req.amountCents < 100) throw new Error("INVALID_AMOUNT");
+  if (req.method === "crypto" && req.amountCents < 1000) {
+    throw new Error("INVALID_AMOUNT");
+  }
 
   const txId = randomUUID();
   const orderId = `dep_${txId}`;
+  const amountUsd = req.amountCents / 100;
 
   await db.insert(walletTransactions).values({
     id: txId,
@@ -130,18 +145,18 @@ export async function initiateDeposit(
     currency: "usd",
     amountCents: req.amountCents,
     coinsAmount: 0,
-    description: `Deposit $${(req.amountCents / 100).toFixed(2)}`,
+    description: `Deposit $${amountUsd.toFixed(2)}`,
     externalTxId: null,
   });
 
  const session = await createPaymentSession({
   orderId,
-  amount:      req.amountCents / 100,
+  amount:      amountUsd,
   currency:    "USD",
-  description: `Wallet deposit — $${(req.amountCents / 100).toFixed(2)}`,
+  description: `Wallet deposit — $${amountUsd.toFixed(2)}`,
   successUrl:  `${maxelpayPublicUrl()}/dashboard/user/wallet?deposit=success`,
   cancelUrl:   `${maxelpayPublicUrl()}/dashboard/user/wallet?deposit=cancelled`,
-  callbackUrl: maxelpayCallbackUrl(),
+  callbackUrl: nowpaymentsIpnUrl(),
 });
 
   await db.insert(maxelpaySessions).values({
@@ -158,10 +173,30 @@ export async function initiateDeposit(
     .set({ externalTxId: session.sessionId })
     .where(eq(walletTransactions.id, txId));
 
+  const redirect = pickNowPaymentsRedirect(session);
+
+  if (!redirect) {
+    throw new Error("NOWPAYMENTS_SESSION_MISSING_REDIRECT");
+  }
+
+  if (redirect.kind === "checkout") {
+    return {
+      success: true,
+      transactionId: txId,
+      checkoutUrl: redirect.checkoutUrl,
+    };
+  }
+
+  const cryptoAmount = Number(redirect.cryptoAmount ?? amountUsd);
+  const cryptoCurrency = normalizeCryptoSymbol(redirect.cryptoCurrency ?? req.cryptoCurrency ?? "USDT");
+
   return {
     success: true,
     transactionId: txId,
-    checkoutUrl: session.checkoutUrl,
+    cryptoAddress: redirect.cryptoAddress,
+    cryptoAmount: cryptoAmount.toString(),
+    cryptoCurrency,
+    expiresAt: redirect.expiresAt,
   };
 }
 
@@ -259,7 +294,70 @@ export async function buyCoins(
   const totalCoins = pkg.coins + pkg.bonusCoins;
   console.log("[buyCoins] totalCoins:", totalCoins);
 
- 
+  if (req.method === "crypto") {
+    if (pkg.priceCents <= MIN_CRYPTO_COIN_PURCHASE_CENTS) {
+      throw new Error("CRYPTO_BELOW_MINIMUM");
+    }
+
+    const txId = randomUUID();
+    const orderId = `coins_${txId}`;
+    const amountUsd = pkg.priceCents / 100;
+
+    await db.insert(walletTransactions).values({
+      id: txId,
+      userId,
+      type: "coin_purchase",
+      status: "pending",
+      currency: "usd",
+      amountCents: pkg.priceCents,
+      coinsAmount: totalCoins,
+      description: `Crypto payment for ${totalCoins.toLocaleString()} coins`,
+    });
+
+    const session = await createPaymentSession({
+      orderId,
+      amount: amountUsd,
+      currency: "USD",
+      description: `Coin purchase — ${totalCoins.toLocaleString()} coins for $${amountUsd.toFixed(2)}`,
+      successUrl: `${maxelpayPublicUrl()}/dashboard/user/wallet?purchase=success`,
+      cancelUrl: `${maxelpayPublicUrl()}/dashboard/user/wallet?purchase=cancelled`,
+      callbackUrl: nowpaymentsIpnUrl(),
+    });
+
+    await db.insert(maxelpaySessions).values({
+      sessionId: session.sessionId,
+      orderId,
+      userId,
+      purpose: "coin_purchase",
+      linkedTxId: txId,
+      amountCents: pkg.priceCents,
+      status: "pending",
+      metadata: JSON.stringify({ packageId: pkg.id, totalCoins }),
+    });
+
+    const redirect = pickNowPaymentsRedirect(session);
+    if (!redirect) {
+      throw new Error("NOWPAYMENTS_SESSION_MISSING_REDIRECT");
+    }
+
+    if (redirect.kind === "checkout") {
+      return {
+        success: true,
+        transactionId: txId,
+        checkoutUrl: redirect.checkoutUrl,
+      };
+    }
+
+    return {
+      success: true,
+      transactionId: txId,
+      cryptoAddress: redirect.cryptoAddress,
+      cryptoAmount: redirect.cryptoAmount,
+      cryptoCurrency: redirect.cryptoCurrency,
+      expiresAt: redirect.expiresAt,
+    };
+  }
+
 // Inside buyCoins, replace the Promise.all with this:
 if (req.method === "usd_balance") {
   const wallet = await getOrCreateWallet(userId);
@@ -315,18 +413,21 @@ if (req.method === "usd_balance") {
     }),
   ]);
 
-  const updated = await getOrCreateWallet(userId);
+  const [updated, newCoinBalance] = await Promise.all([
+    getOrCreateWallet(userId),
+    getUserCoinBalance(userId),
+  ]);
 
   return {
     success:        true,
     coinsAdded:     totalCoins,
-    newCoinBalance: updated?.coinsBalance ?? 0,
+    newCoinBalance,
     newUsdBalance:  updated?.usdBalance   ?? 0,
     transactionId:  txId,
   };
 }
 
-  // ... rest of the function unchanged
+  throw new Error("UNSUPPORTED_PAYMENT_METHOD");
 }
 
 // ─── Seed default coin packages ───────────────────────────────────────────────
@@ -334,11 +435,11 @@ if (req.method === "usd_balance") {
 export async function seedCoinPackages() {
   const packages = [
     { id: "coins_100",   coins: 100,   priceCents: 99,   bonusCoins: 0,    isBestValue: false, isMostPopular: false, sortOrder: 0 },
-    { id: "coins_500",   coins: 500,   priceCents: 399,  bonusCoins: 50,   isBestValue: false, isMostPopular: true,  sortOrder: 1 },
-    { id: "coins_1200",  coins: 1200,  priceCents: 799,  bonusCoins: 200,  isBestValue: false, isMostPopular: false, sortOrder: 2 },
-    { id: "coins_2500",  coins: 2500,  priceCents: 1499, bonusCoins: 500,  isBestValue: false, isMostPopular: false, sortOrder: 3 },
-    { id: "coins_5000",  coins: 5000,  priceCents: 2499, bonusCoins: 1000, isBestValue: true,  isMostPopular: false, sortOrder: 4 },
-    { id: "coins_12000", coins: 12000, priceCents: 4999, bonusCoins: 3000, isBestValue: false, isMostPopular: false, sortOrder: 5 },
+    { id: "coins_500",   coins: 500,   priceCents: 499,  bonusCoins: 10,   isBestValue: false, isMostPopular: true,  sortOrder: 1 },
+    { id: "coins_1200",  coins: 1200,  priceCents: 1099,  bonusCoins: 100,  isBestValue: false, isMostPopular: false, sortOrder: 2 },
+    { id: "coins_2500",  coins: 2500,  priceCents: 2399, bonusCoins: 200,  isBestValue: false, isMostPopular: false, sortOrder: 3 },
+    { id: "coins_5000",  coins: 5000,  priceCents: 4899, bonusCoins: 500, isBestValue: true,  isMostPopular: false, sortOrder: 4 },
+    { id: "coins_12000", coins: 12000, priceCents: 9999, bonusCoins: 1000, isBestValue: false, isMostPopular: false, sortOrder: 5 },
   ];
 
   await db.insert(coinPackages).values(packages).onConflictDoNothing();

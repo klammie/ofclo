@@ -6,7 +6,7 @@ import {
   loginBonusDayConfig,
   loginStreakMilestone,
 } from "@/db/schema";
-import { and, eq, desc, asc, sql } from "drizzle-orm";
+import { and, eq, desc, asc } from "drizzle-orm";
 import type {
   FanPassSeason,
   SeasonFormData,
@@ -72,8 +72,8 @@ export async function createSeason(
       status: "draft",
       startDate: new Date(data.startDate),
       endDate: new Date(data.endDate),
-      vipPriceCents: data.vipPriceCents,
-      vipPriceCoins: data.vipPriceCoins,
+      vipPriceCents: 1499,
+      vipPriceCoins: 1499,
       maxLevel: data.maxLevel,
       agencyId,
     })
@@ -105,8 +105,6 @@ export async function updateSeason(
       ...(data.description  && { description: data.description }),
       ...(data.startDate    && { startDate: new Date(data.startDate) }),
       ...(data.endDate      && { endDate: new Date(data.endDate) }),
-      ...(data.vipPriceCents !== undefined && { vipPriceCents: data.vipPriceCents }),
-      ...(data.vipPriceCoins !== undefined && { vipPriceCoins: data.vipPriceCoins }),
       ...(data.maxLevel     && { maxLevel: data.maxLevel }),
       updatedAt: new Date(),
     })

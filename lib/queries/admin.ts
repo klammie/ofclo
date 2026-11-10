@@ -8,7 +8,7 @@ import {
   posts, tips, transactions, creatorWallets, profiles
 } from "@/db/schema";
 import { eq, desc, count, sum, and, gte, lte, sql, SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { alias } from "drizzle-orm/sqlite-core";
 
 import type {
   AdminCreatorRow, PayoutWithCreator, ReportWithDetails, StatItem,
@@ -206,7 +206,7 @@ export async function getCreatorDetails(creatorId: string) {
     db.select({ count: count() }).from(subscriptions)
       .where(and(eq(subscriptions.creatorId, creatorId), eq(subscriptions.status, "active"))),
     db.select({ total: sum(tips.amount) }).from(tips)
-      .where(and(eq(tips.toCreatorId, creatorId), eq(tips.paymentStatus, "completed"))),
+      .where(and(eq(tips.toCreatorId, creatorId), eq(tips.status, "completed"))),
   ]);
 
   return {
@@ -241,7 +241,7 @@ export async function getAdminAgencies(
       agency: agencies,
       user: user,
       profile: profiles,
-      creatorCount: sql<number>`count(${creators.id})::int`.as("creator_count"),
+      creatorCount: sql<number>`count(${creators.id})`.as("creator_count"),
       totalRevenue: sql<string>`coalesce(sum(${creators.totalEarnings}), 0)`.as("total_revenue"),
     })
     .from(agencies)
@@ -259,8 +259,6 @@ export async function getAdminAgencies(
     id: r.agency.id,
     name: r.agency.name,
     description: r.agency.description,
-    commissionRate: r.agency.commissionRate,
-    isVerified: r.agency.isVerified,
     createdAt: r.agency.createdAt,
     user: {
       name: r.user.name,
@@ -270,7 +268,6 @@ export async function getAdminAgencies(
     stats: {
       creatorCount: r.creatorCount ?? 0,
       totalRevenue: Number(r.totalRevenue ?? 0),
-      commissionEarned: Number(r.totalRevenue ?? 0) * Number(r.agency.commissionRate) / 100,
     },
   }));
 

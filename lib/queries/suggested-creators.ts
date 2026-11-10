@@ -12,16 +12,9 @@ export type SuggestedCreator = {
   isVerified:      boolean;
   subscriberCount: number;
   postCount:       number;
-  standardPrice:   number | null;
+  standardPrice:   number;
   rarity:          "common" | "rare" | "epic" | "legendary";
 };
-
-function getRarity(n: number): SuggestedCreator["rarity"] {
-  if (n >= 10000) return "legendary";
-  if (n >= 1000)  return "epic";
-  if (n >= 100)   return "rare";
-  return "common";
-}
 
 export async function getSuggestedCreators(
   userId: string | null,
@@ -49,6 +42,7 @@ export async function getSuggestedCreators(
         subscriberCount: creators.subscriberCount,
         postCount:       creators.postCount,
         standardPrice:   creators.standardPrice,
+        rarity:          creators.rarity,
         bio:             creators.bio,
         username:        profiles.username,
         avatarUrl:       profiles.avatarUrl,
@@ -80,8 +74,8 @@ export async function getSuggestedCreators(
       isVerified:      r.creatorVerified ?? false,
       subscriberCount: r.subscriberCount ?? 0,
       postCount:       r.postCount ?? 0,
-      standardPrice:   r.standardPrice ?? null,
-      rarity:          getRarity(r.subscriberCount ?? 0),
+      standardPrice:   r.standardPrice != null ? Number(r.standardPrice) : 0,
+      rarity:          r.rarity,
     }));
   } catch {
     return [];

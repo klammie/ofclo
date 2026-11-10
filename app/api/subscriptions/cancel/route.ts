@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       message: "Subscription cancelled. You'll keep access until your current period ends.",
-      accessUntil: sub.nextBillingDate,
+      accessUntil: sub.currentPeriodEnd,
     });
   } catch (e: any) {
     console.error("[POST /api/subscriptions/cancel]", e?.message);

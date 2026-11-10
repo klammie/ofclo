@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function CreatorApplicationForm({ userId, userName }) {
+export function CreatorApplicationForm({ userId, userName }: { userId: string; userName: string }) {
   const router = useRouter();
   const [formData, setFormData] = useState({
     displayName: userName,

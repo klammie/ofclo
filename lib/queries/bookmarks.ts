@@ -1,28 +1,28 @@
 // lib/queries/bookmarks.ts
 import { db } from "@/db";
 import { bookmarks, posts, creators, user, profiles, likes } from "@/db/schema";
-import { eq, sql, desc } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 export async function getBookmarkedPosts(userId: string) {
-  const bookmarkedPosts = await db.execute<{
+  const bookmarkedPosts = await db.all<{
     post_id: string;
     post_title: string | null;
     post_description: string | null;
     media_type: string;
     media_url: string;
     thumbnail_url: string | null;
-    is_locked: boolean;
+    is_locked: number;
     ppv_price: string | null;
     like_count: number;
     comment_count: number;
-    post_created_at: Date;
-    is_liked: boolean;
-    bookmarked_at: Date;
+    post_created_at: number;
+    is_liked: number;
+    bookmarked_at: number;
     creator_id: string;
     creator_name: string;
     creator_username: string;
     creator_avatar: string | null;
-    is_verified: boolean;
+    is_verified: number;
   }>(sql`
     SELECT 
       p.id as post_id,
@@ -55,26 +55,26 @@ export async function getBookmarkedPosts(userId: string) {
     ORDER BY b.created_at DESC
   `);
 
-  return bookmarkedPosts.rows.map(row => ({
+  return bookmarkedPosts.map(row => ({
     id: row.post_id,
     title: row.post_title,
     description: row.post_description,
     mediaType: row.media_type,
     mediaUrl: row.media_url,
     thumbnailUrl: row.thumbnail_url,
-    isLocked: row.is_locked,
+    isLocked: Boolean(row.is_locked),
     ppvPrice: row.ppv_price ? parseFloat(row.ppv_price) : null,
     likeCount: row.like_count,
     commentCount: row.comment_count,
-    createdAt: row.post_created_at,
-    isLiked: row.is_liked,
-    bookmarkedAt: row.bookmarked_at,
+    createdAt: new Date(row.post_created_at),
+    isLiked: Boolean(row.is_liked),
+    bookmarkedAt: new Date(row.bookmarked_at),
     creator: {
       id: row.creator_id,
       name: row.creator_name,
       username: row.creator_username,
       avatarUrl: row.creator_avatar,
-      isVerified: row.is_verified,
+      isVerified: Boolean(row.is_verified),
     },
   }));
 }

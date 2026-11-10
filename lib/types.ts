@@ -71,8 +71,6 @@ export type AdminAgencyRow = {
   id:             string;
   name:           string;
   description:    string | null;
-  commissionRate: string;
-  isVerified:     boolean;
   createdAt:      Date;
   user: {
     name:     string;
@@ -82,7 +80,6 @@ export type AdminAgencyRow = {
   stats: {
     creatorCount:     number;
     totalRevenue:     number;
-    commissionEarned: number;
   };
 };
 
@@ -152,7 +149,7 @@ export type AgencyCommissionRow = {
 /** Post with engagement stats */
 export type PostWithStats = Post & {
   unlockCount: number;
-  revenue:     number;
+  revenue:     string;
 };
 
 /** Subscriber with spending details */
@@ -163,7 +160,7 @@ export type TipWithSender = Tip & {
   sender: {
     displayName: string;
     avatarUrl:   string | null;
-  } | null; // null if anonymous
+  } | null;
 };
 
 /** Earnings breakdown by source */
@@ -263,21 +260,21 @@ export type ReportWithDetails = Report & {
   } | null;
   reportedPost: {
     id:    string;
-    title: string;
+    title: string | null;
   } | null;
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// MAXELPAY TYPES
+// NOWPAYMENTS TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
 
-/** MaxelPay checkout response */
+/** NowPayments checkout response */
 export type MaxelPayCheckout = {
   checkoutUrl: string;
   orderId:     string;
 };
 
-/** MaxelPay webhook event */
+/** NowPayments webhook event */
 export type MaxelPayWebhook = {
   orderId:    string;
   status:     "completed" | "failed" | "expired" | "pending";
@@ -443,6 +440,7 @@ export interface LoginBonusData {
 
 export interface ClaimResponse {
   success: boolean;
+  statusXpAwarded?: number;
   rewardType: string;
   rewardAmount: number;
   bonusAmount: number;
@@ -587,6 +585,7 @@ export interface PurchaseResponse {
   item: ShopItem;
   newCoinBalance: number;
   message: string;
+  statusXpAwarded?: number;
 }
 
 export interface ShopState {
@@ -670,7 +669,7 @@ export interface DepositRequest {
 export interface DepositResponse {
   success: boolean;
   transactionId: string;
-  // For card: redirect to Maxelpay checkout
+  // For card: redirect to NowPayments checkout
   checkoutUrl?: string;
   // For crypto: wallet address + amount
   cryptoAddress?: string;
@@ -709,9 +708,9 @@ export interface BuyCoinsRequest {
 
 export interface BuyCoinsResponse {
   success: boolean;
-  coinsAdded: number;
-  newCoinBalance: number;
-  newUsdBalance: number;
+  coinsAdded?: number;
+  newCoinBalance?: number;
+  newUsdBalance?: number;
   transactionId: string;
   // If paying by card/crypto, redirect or crypto invoice
   checkoutUrl?: string;
@@ -1233,21 +1232,21 @@ export const MYSTERY_BOXES: MysteryBoxDefinition[] = [
   {
     id:          "creator",
     name:        "Creator Box",
-    description: "Exclusive creator-themed rewards. Profile frames, creator badges, custom emotes and special fan titles.",
+    description: "Unlock a common creator or higher.",
     icon:        "🎬",
-    coinPrice:   1500,
-    gradient:    "linear-gradient(135deg, #7c3aed 0%, #ef3976 100%)",
-    glowColor:   "rgba(124,58,237,0.5)",
+    coinPrice:   499,
+    gradient:    "linear-gradient(135deg, #475569 0%, #94a3b8 100%)",
+    glowColor:   "rgba(148,163,184,0.4)",
     contents:    "Creator badges · Profile frames · Fan titles · Emotes",
   },
   {
     id:          "gifts_badges",
-    name:        "Gift & Badge Box",
-    description: "Send gifts to your favourite creators or unlock exclusive badges to show off on your profile.",
+    name:        "Gifts & Badge Box",
+    description: "Unlock a common gift or badge or higher.",
     icon:        "🎁",
-    coinPrice:   1200,
-    gradient:    "linear-gradient(135deg, #f59e0b 0%, #ef3976 100%)",
-    glowColor:   "rgba(245,158,11,0.5)",
+    coinPrice:   49,
+    gradient:    "linear-gradient(135deg, #475569 0%, #94a3b8 100%)",
+    glowColor:   "rgba(148,163,184,0.4)",
     contents:    "Creator gifts · Profile badges · Fan coins · Special stickers",
   },
   {
@@ -1255,7 +1254,7 @@ export const MYSTERY_BOXES: MysteryBoxDefinition[] = [
     name:        "Power Box",
     description: "Boost your XP, freeze your streaks, and accelerate your Fan Pass progression.",
     icon:        "⚡",
-    coinPrice:   1000,
+    coinPrice:   139,
     gradient:    "linear-gradient(135deg, #06b6d4 0%, #7c3aed 100%)",
     glowColor:   "rgba(6,182,212,0.5)",
     contents:    "XP Boosters · Streak Freezes · Coin Boosters · Mega Boosts",
@@ -1272,10 +1271,12 @@ export interface RewardItem {
   rarity:      Rarity;
   type:        string;   // maps to shopItemTypeEnum
   // What the user actually receives:
-  rewardType:  "coins" | "xp" | "badge" | "emote" | "title" | "frame" | "gift" | "booster_xp" | "booster_coin" | "streak_freeze" | "mystery_box";
+  rewardType:  "coins" | "xp" | "badge" | "emote" | "title" | "frame" | "gift" | "creator" | "vip_pass" | "booster_xp" | "booster_coin" | "streak_freeze" | "mystery_box";
   rewardAmount?: number; // for coins/xp
   boosterMultiplier?: number;
   boosterDurationHours?: number;
+  creatorId?: string;
+  creatorUsername?: string;
 }
 
 // ─── Reward pools per box type ────────────────────────────────────────────────
@@ -1339,7 +1340,6 @@ export const REWARD_POOLS: Record<MysteryBoxType, Record<Rarity, RewardItem[]>> 
       { id: "gift_balloon",           name: "Balloon Gift",        description: "A cheerful balloon bouquet.",                   icon: "🎈", rarity: "common",    type: "gift",   rewardType: "gift"   },
       { id: "badge_newcomer",         name: "Newcomer Badge",      description: "Welcome to the community!",                     icon: "🆕", rarity: "common",    type: "badge",  rewardType: "badge"  },
       { id: "badge_active",           name: "Active Member Badge", description: "For staying active on the platform.",           icon: "✅", rarity: "common",    type: "badge",  rewardType: "badge"  },
-      { id: "gift_coins_75",          name: "75 Coins",            description: "A small coin reward.",                          icon: "🪙", rarity: "common",    type: "coins",  rewardType: "coins",  rewardAmount: 75    },
       { id: "gift_sticker_love",      name: "Love Sticker",        description: "A cute love sticker for messages.",             icon: "💌", rarity: "common",    type: "gift",   rewardType: "gift"   },
     ],
     rare: [
@@ -1348,7 +1348,6 @@ export const REWARD_POOLS: Record<MysteryBoxType, Record<Rarity, RewardItem[]>> 
       { id: "gift_diamond",           name: "Diamond Gift",         description: "A sparkling diamond gift.",                    icon: "💎", rarity: "rare",      type: "gift",   rewardType: "gift"   },
       { id: "badge_devoted",          name: "Devoted Fan Badge",   description: "For fans who never miss a post.",              icon: "🎯", rarity: "rare",      type: "badge",  rewardType: "badge"  },
       { id: "badge_trendsetter",      name: "Trendsetter Badge",   description: "You were here before it was cool.",             icon: "🚀", rarity: "rare",      type: "badge",  rewardType: "badge"  },
-      { id: "gift_coins_200",         name: "200 Coins",            description: "A solid coin reward.",                         icon: "🪙", rarity: "rare",      type: "coins",  rewardType: "coins",  rewardAmount: 200   },
       { id: "gift_sticker_vip",       name: "VIP Sticker Pack",    description: "Exclusive VIP stickers for your messages.",    icon: "⭐", rarity: "rare",      type: "gift",   rewardType: "gift"   },
     ],
     epic: [
@@ -1357,13 +1356,11 @@ export const REWARD_POOLS: Record<MysteryBoxType, Record<Rarity, RewardItem[]>> 
       { id: "gift_trophy",            name: "Trophy Gift",         description: "Award a creator for their amazing work.",      icon: "🏆", rarity: "epic",      type: "gift",   rewardType: "gift"   },
       { id: "badge_legend",           name: "Legend Badge",        description: "A truly legendary fan badge.",                  icon: "🌟", rarity: "epic",      type: "badge",  rewardType: "badge"  },
       { id: "badge_pioneer",          name: "Pioneer Badge",       description: "You helped shape this community.",              icon: "🔭", rarity: "epic",      type: "badge",  rewardType: "badge"  },
-      { id: "gift_coins_500",         name: "500 Coins",           description: "An epic coin reward.",                          icon: "🪙", rarity: "epic",      type: "coins",  rewardType: "coins",  rewardAmount: 500   },
     ],
     legendary: [
       { id: "gift_dragon",            name: "Dragon Gift",         description: "The rarest gift on the platform. Ultra prestigious.", icon: "🐉", rarity: "legendary", type: "gift", rewardType: "gift" },
       { id: "gift_galaxy",            name: "Galaxy Gift",         description: "An out-of-this-world gift for top creators.",   icon: "🌌", rarity: "legendary", type: "gift",   rewardType: "gift"   },
       { id: "badge_founder",          name: "Founder Badge",       description: "Extremely rare. Reserved for platform legends.", icon: "🏛️", rarity: "legendary", type: "badge",  rewardType: "badge"  },
-      { id: "gift_coins_1200",        name: "1,200 Coins",         description: "A legendary coin jackpot.",                     icon: "💰", rarity: "legendary", type: "coins",  rewardType: "coins",  rewardAmount: 1200  },
     ],
   },
 
@@ -1439,14 +1436,11 @@ export interface SeasonTask {
   sortOrder: number;
 }
 
-// The 3-task weekly bundle shown to a user:
-//   [0] randomly selected free task
-//   [1] randomly selected free/premium task
-//   [2] always = 7-day login streak
-export interface WeeklyTaskBundle {
+// The three randomly assigned tasks shown to a user each UTC day.
+export interface DailyTaskBundle {
   tasks: AssignedTask[];
-  weekStartDate: string;
-  weekEndDate: string;
+  dayStartDate: string;
+  dayEndDate: string;
 }
 
 export interface AssignedTask {
@@ -1461,7 +1455,7 @@ export interface AssignedTask {
   type: TaskType;
   isCompleted: boolean;
   completedAt: string | null;
-  isDefault: boolean;        // true = streak task (always shown, not random)
+  isDefault:     boolean;        // true = system-provided task
   progress: number;          // 0–100
   progressLabel: string;     // e.g. "3/7 days"
 }

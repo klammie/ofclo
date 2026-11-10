@@ -2,8 +2,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
-import { agencyCreators, agencies, creators, user } from "@/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { agencyCreators, agencies, creators } from "@/db/schema";
+import { eq, and } from "drizzle-orm";
 import { cookies } from "next/headers";
 
 export async function POST(req: NextRequest) {

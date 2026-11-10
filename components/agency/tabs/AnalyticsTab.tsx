@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from "react";
 
-export function AnalyticsTab({ creatorId, stats }) {
+export function AnalyticsTab({ creatorId, stats }: { creatorId: string; stats: any }) {
   const [chartData, setChartData] = useState(null);
   const [timeRange, setTimeRange] = useState("30d"); // 7d, 30d, 90d, all
 
@@ -135,7 +135,7 @@ export function AnalyticsTab({ creatorId, stats }) {
   );
 }
 
-function MetricCard({ label, value, icon, color }) {
+function MetricCard({ label, value, icon, color }: { label: string; value: string; icon: string; color: "pink" | "green" | "blue" | "purple" }) {
   const colorClasses = {
     pink: "from-pink-500 to-rose-600",
     green: "from-green-500 to-emerald-600",
@@ -158,7 +158,7 @@ function MetricCard({ label, value, icon, color }) {
   );
 }
 
-function ProgressBar({ label, value, color }) {
+function ProgressBar({ label, value, color }: { label: string; value: number; color: "blue" | "green" | "purple" | "pink" }) {
   const colorClasses = {
     blue: "bg-blue-500",
     green: "bg-green-500",

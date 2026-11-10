@@ -10,14 +10,29 @@ async function getAgencyId(userId: string): Promise<string> {
   return userId;
 }
 
+function parseSeasonDate(value: string, endOfDay = false): Date {
+  if (endOfDay && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(`${value}T23:59:59.999Z`);
+  }
+  return new Date(value);
+}
+
 // ── Map CreateSeasonForm reward types → your DB enum values ──────────────────
 // Your rewardItemTypeEnum only allows:
 // "xp" | "coins" | "badge" | "exclusive_content" | "streak_freeze" | "mystery_box"
-function mapRewardType(raw: string): "xp" | "coins" | "badge" | "exclusive_content" | "streak_freeze" | "mystery_box" {
-  const map: Record<string, "xp" | "coins" | "badge" | "exclusive_content" | "streak_freeze" | "mystery_box"> = {
+type PassRewardType =
+  | "xp" | "coins" | "badge" | "exclusive_content" | "streak_freeze"
+  | "mystery_box" | "booster_xp" | "booster_coin" | "emote" | "vip_pass";
+
+function mapRewardType(raw: string): PassRewardType {
+  const map: Record<string, PassRewardType> = {
     xp:               "xp",
     coins:            "coins",
     badge:            "badge",
+    booster_xp:       "booster_xp",
+    booster_coin:     "booster_coin",
+    emote:            "emote",
+    vip_pass:         "vip_pass",
     exclusive_pic:    "exclusive_content",
     short_vid:        "exclusive_content",
     long_vid:         "exclusive_content",
@@ -29,7 +44,7 @@ function mapRewardType(raw: string): "xp" | "coins" | "badge" | "exclusive_conte
     frame:            "badge",
     title:            "badge",
     featured_access:  "exclusive_content",
-    creator_sub:      "exclusive_content",
+    creator_sub:      "vip_pass",
     streak_freeze:    "streak_freeze",
   };
   return map[raw] ?? "xp";
@@ -71,7 +86,6 @@ export async function POST(req: NextRequest) {
 
   const {
     name, description, startDate, endDate,
-    vipPriceCents = 999, vipPriceCoins = 5000,
     maxLevel = 100, xpPerLevel = 150,
     freeRewards = [], vipRewards = [], tasks = [],
     featuredCreator = null,
@@ -82,16 +96,21 @@ export async function POST(req: NextRequest) {
   if (!name?.trim())  return NextResponse.json({ error: "name is required" },      { status: 400 });
   if (!startDate)     return NextResponse.json({ error: "startDate is required" }, { status: 400 });
   if (!endDate)       return NextResponse.json({ error: "endDate is required" },   { status: 400 });
+  if ([...freeRewards, ...vipRewards].some((reward: any) =>
+    Number.isFinite(Number(reward.level)) && Number(reward.level) < 2
+  )) {
+    return NextResponse.json({ error: "Fan Pass rewards must start at level 2" }, { status: 400 });
+  }
 
   // 1. Insert season first
   const [season] = await db.insert(fanPassSeasons).values({
     agencyId,
     name:                name.trim(),
     description:         description?.trim() ?? null,
-    startDate:           new Date(startDate),
-    endDate:             new Date(endDate),
-    vipPriceCents:       Number(vipPriceCents),
-    vipPriceCoins:       Number(vipPriceCoins),
+    startDate:           parseSeasonDate(startDate),
+    endDate:             parseSeasonDate(endDate, true),
+    vipPriceCents:       1499,
+    vipPriceCoins:       1499,
     maxLevel:            Number(maxLevel),
     xpPerLevel:          Number(xpPerLevel),
     status:              "draft",
@@ -106,28 +125,28 @@ export async function POST(req: NextRequest) {
     const allRewards = [
       ...freeRewards.map((r: any, idx: number) => ({
         seasonId:     season.id,
-        level:        Number(r.level) || idx + 1,
+        level:        Number(r.level) || idx + 2,
         tier:         mapTier("free"),
         icon:         r.icon  ?? "⭐",
         label:        r.label ?? "Reward",
         description:  r.description ?? "",
         rewardType:   mapRewardType(r.rewardType ?? "xp"),   // ← map to valid enum
         rewardAmount: Number(r.rewardValue) || 0,
-        rewardMeta:   String(r.rewardValue  ?? ""),
+        rewardMeta:   r.rewardType === "gift" ? `gift:${r.rewardValue ?? ""}` : String(r.rewardValue ?? ""),
         isVipOnly:    false,
         rarity:       mapRarity(r.rarity ?? "common"),       // ← map to valid enum
         sortOrder:    idx,
       })),
       ...vipRewards.map((r: any, idx: number) => ({
         seasonId:     season.id,
-        level:        Number(r.level) || idx + 1,
+        level:        Number(r.level) || idx + 2,
         tier:         mapTier("vip"),
         icon:         r.icon  ?? "💎",
         label:        r.label ?? "VIP Reward",
         description:  r.description ?? "",
         rewardType:   mapRewardType(r.rewardType ?? "xp"),   // ← map to valid enum
         rewardAmount: Number(r.rewardValue) || 0,
-        rewardMeta:   String(r.rewardValue  ?? ""),
+        rewardMeta:   r.rewardType === "gift" ? `gift:${r.rewardValue ?? ""}` : String(r.rewardValue ?? ""),
         isVipOnly:    true,
         rarity:       mapRarity(r.rarity ?? "epic"),         // ← map to valid enum
         sortOrder:    idx,

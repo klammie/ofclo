@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { CreateSeasonForm, CreateSeasonPayload } from "@/components/agency/fan-pass/CreateSeasonForm";
 import type {
   FanPassSeason,
@@ -9,7 +9,6 @@ import type {
   MilestoneItem,
   SeasonAnalytics,
   RewardFormData,
-  SeasonFormData,
 } from "@/lib/types";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
@@ -33,7 +32,7 @@ function StatusBadge({ status }: { status: FanPassSeason["status"] }) {
   };
   const s = map[status];
   return (
-    <span className="rounded-full px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider flex-shrink-0"
+    <span className="rounded-full px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider shrink-0"
       style={{ background: s.bg, color: s.color }}>
       {status === "active" && <span className="inline-block size-1.5 rounded-full bg-green-400 mr-1 animate-pulse" />}
       {s.label}
@@ -47,7 +46,7 @@ function SectionCard({ title, icon, children, action }: {
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[20px] border overflow-hidden" style={{ background: CARD, borderColor: "rgba(124,58,237,0.18)" }}>
+    <div className="rounded-4xl border overflow-hidden" style={{ background: CARD, borderColor: "rgba(124,58,237,0.18)" }}>
       <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: "rgba(124,58,237,0.12)", background: SURF }}>
         <div className="flex items-center gap-2">
           <span className="text-[15px]">{icon}</span>
@@ -187,9 +186,9 @@ function RewardRow({ reward, onEdit, onDelete }: {
     common: "#94a3b8", rare: "#38bdf8", epic: V, legendary: "#fbbf24",
   };
   return (
-    <div className="flex items-center gap-3 rounded-[12px] border px-4 py-3 group"
+    <div className="flex items-center gap-3 rounded-2xl border px-4 py-3 group"
       style={{ background: "rgba(124,58,237,0.04)", borderColor: "rgba(124,58,237,0.1)" }}>
-      <span className="text-[22px] flex-shrink-0">{reward.icon}</span>
+      <span className="text-[22px] shrink-0">{reward.icon}</span>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-[12px] font-bold text-[#f0eaff] truncate">{reward.label}</p>
@@ -242,7 +241,7 @@ function DaySlotEditor({ day, seasonId, onSaved }: {
     <div className="rounded-[14px] border overflow-hidden"
       style={{ background: special ? "rgba(251,191,36,0.06)" : "rgba(124,58,237,0.04)", borderColor: special ? "rgba(251,191,36,0.25)" : "rgba(124,58,237,0.12)" }}>
       <div className="flex items-center gap-3 p-3">
-        <div className="size-10 rounded-xl flex items-center justify-center text-xl flex-shrink-0"
+        <div className="size-10 rounded-xl flex items-center justify-center text-xl shrink-0"
           style={{ background: "rgba(124,58,237,0.12)" }}>{icon}</div>
         <div className="flex-1 min-w-0">
           <p className="text-[11px] font-black text-[#f0eaff]">{day.label}</p>
@@ -355,7 +354,7 @@ function RewardModal({ reward, seasonId, onSave, onClose }: {
 }) {
   const isEdit = !!reward;
   const [form, setForm] = useState<RewardFormData>({
-    level:        reward?.level ?? 1,
+    level:        Math.max(2, reward?.level ?? 2),
     tier:         reward?.tier ?? "free",
     icon:         reward?.icon ?? "🎁",
     label:        reward?.label ?? "",
@@ -401,7 +400,7 @@ function RewardModal({ reward, seasonId, onSave, onClose }: {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Level" value={form.level} onChange={(v) => set("level")(Number(v))} type="number" min={1} />
+            <Input label="Level" value={form.level} onChange={(v) => set("level")(Math.max(2, Number(v)))} type="number" min={2} />
             <Input label="Icon (emoji)" value={form.icon} onChange={set("icon")} placeholder="🎁" />
             <Input label="Label" value={form.label} onChange={set("label")} placeholder="Mystery Box" />
             <Input label="Amount" value={form.rewardAmount} onChange={(v) => set("rewardAmount")(Number(v))} type="number" />
@@ -433,7 +432,7 @@ function RewardModal({ reward, seasonId, onSave, onClose }: {
 
           <div className="flex gap-3 pt-2">
             <GradBtn variant="ghost" onClick={onClose} className="flex-1">Cancel</GradBtn>
-            <GradBtn onClick={save} disabled={saving} className="flex-[2]">
+            <GradBtn onClick={save} disabled={saving} className="flex-2">
               {saving ? "Saving…" : isEdit ? "Save Changes" : "Add Reward"}
             </GradBtn>
           </div>
@@ -456,7 +455,7 @@ function SeasonCard({ season, isSelected, onSelect, onStatusChange, onDelete }: 
   return (
     <div
       onClick={onSelect}
-      className="rounded-[16px] border p-4 cursor-pointer transition-all duration-150"
+      className="rounded-3xl border p-4 cursor-pointer transition-all duration-150"
       style={{
         background: isSelected ? "rgba(124,58,237,0.1)" : "rgba(124,58,237,0.04)",
         borderColor: isSelected ? V : "rgba(124,58,237,0.15)",

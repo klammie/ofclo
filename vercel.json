@@ -1,0 +1,12 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/end-fan-pass-seasons",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/renew-subscription",
+      "schedule": "0 9 * * *"
+    }
+  ]
+}

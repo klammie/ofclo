@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function AutoMessagesList({ messages }) {
+export function AutoMessagesList({ messages }: { messages: any[] }) {
   const router = useRouter();
 
   async function handleToggle(messageId: string, currentStatus: boolean) {
@@ -57,7 +57,7 @@ export function AutoMessagesList({ messages }) {
     );
   }
 
-  const triggerLabels = {
+  const triggerLabels: Record<string, { label: string; icon: string }> = {
     new_subscription: { label: "New Subscription", icon: "🎉" },
     subscription_renewal: { label: "Renewal", icon: "🔄" },
     tip_received: { label: "Tip Received", icon: "💰" },

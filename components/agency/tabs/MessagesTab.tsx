@@ -1,8 +1,6 @@
 "use client";
-
 // components/agency/tabs/MessagesTab.tsx
-
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { AgencyMessageInterface } from "../AgencyMessageInterface";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
@@ -24,10 +22,10 @@ function relTime(raw: string | null | undefined): string {
   const m    = Math.floor(diff / 60000);
   const h    = Math.floor(diff / 3600000);
   const day  = Math.floor(diff / 86400000);
-  if (m < 1)   return "just now";
-  if (m < 60)  return `${m}m`;
-  if (h < 24)  return `${h}h`;
-  if (day < 7) return `${day}d`;
+  if (m  < 1)   return "just now";
+  if (m  < 60)  return `${m}m`;
+  if (h  < 24)  return `${h}h`;
+  if (day < 7)  return `${day}d`;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
@@ -45,7 +43,6 @@ function ConvRow({ conv, isSelected, onClick }: {
 }) {
   const initial = (conv.user_name ?? "U").charAt(0).toUpperCase();
   const hasUnread = conv.unread_count > 0;
-
   return (
     <button
       onClick={onClick}
@@ -55,9 +52,8 @@ function ConvRow({ conv, isSelected, onClick }: {
         borderColor: isSelected ? V : "transparent",
         minHeight:   72,
       }}>
-
       {/* Avatar */}
-      <div className="relative flex-shrink-0">
+      <div className="relative shrink-0">
         <div className="size-11 rounded-full flex items-center justify-center text-[15px] font-black text-white"
           style={{ background: GRAD }}>
           {initial}
@@ -67,7 +63,6 @@ function ConvRow({ conv, isSelected, onClick }: {
             style={{ borderColor: SURF }} />
         )}
       </div>
-
       {/* Content */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between mb-0.5">
@@ -75,14 +70,14 @@ function ConvRow({ conv, isSelected, onClick }: {
             style={{ color: hasUnread ? TEXT : "rgba(240,234,255,0.75)" }}>
             {conv.user_name || "User"}
           </p>
-          <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+          <div className="flex items-center gap-2 shrink-0 ml-2">
             {conv.last_message_at && (
               <span className="text-[10px] font-bold" style={{ color: hasUnread ? P : MUTED }}>
                 {relTime(conv.last_message_at)}
               </span>
             )}
             {hasUnread && (
-              <span className="min-w-[20px] h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white px-1.5"
+              <span className="min-w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white px-1.5"
                 style={{ background: GRAD }}>
                 {conv.unread_count > 9 ? "9+" : conv.unread_count}
               </span>
@@ -94,9 +89,8 @@ function ConvRow({ conv, isSelected, onClick }: {
           {conv.last_message || "No messages yet"}
         </p>
       </div>
-
       {/* Chevron on mobile */}
-      <svg className="flex-shrink-0 opacity-20 lg:hidden" width="14" height="14"
+      <svg className="shrink-0 opacity-20 lg:hidden" width="14" height="14"
         viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
         <path d="M9 18l6-6-6-6"/>
       </svg>
@@ -104,12 +98,39 @@ function ConvRow({ conv, isSelected, onClick }: {
   );
 }
 
+// ─── Fill-viewport hook: measures real space left below this element ────────
+function useFillViewportHeight(bottomPadding = 16, minHeight = 420) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState<number>(minHeight);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const update = () => {
+      const top  = el.getBoundingClientRect().top;
+      const next = window.innerHeight - top - bottomPadding;
+      setHeight(Math.max(next, minHeight));
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [bottomPadding, minHeight]);
+
+  return { ref, height };
+}
+
 // ─── MAIN ─────────────────────────────────────────────────────────────────────
 export function MessagesTab({ creatorUserId }: { creatorUserId: string }) {
-  const [conversations,       setConversations]       = useState<Conversation[]>([]);
+  const [conversations,        setConversations]       = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [isLoading,            setIsLoading]            = useState(true);
   const [search,               setSearch]               = useState("");
+
+  // Edit C: measured viewport height for the grid
+  const { ref: gridRef, height: gridHeight } = useFillViewportHeight();
+
   // On mobile: show chat view when a conv is selected
   const [mobileView, setMobileView] = useState<"list" | "chat">("list");
 
@@ -137,7 +158,6 @@ export function MessagesTab({ creatorUserId }: { creatorUserId: string }) {
 
   return (
     <div className="flex flex-col gap-0" style={{ fontFamily: "'Be Vietnam Pro', sans-serif" }}>
-
       {/* ── Mobile: back button when in chat view ── */}
       {mobileView === "chat" && selectedConversation && (
         <button
@@ -152,16 +172,18 @@ export function MessagesTab({ creatorUserId }: { creatorUserId: string }) {
         </button>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4"
-        style={{ height: "calc(100vh - 280px)", minHeight: 500 }}>
-
+      {/* ✅ EDIT D: measured height replaces calc(100vh - 280px), min-h-0 lets children scroll internally */}
+      <div
+        ref={gridRef}
+        className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-0"
+        style={{ height: gridHeight }}
+      >
         {/* ── Conversations list ── */}
         <div
-          className={`rounded-[20px] border overflow-hidden flex flex-col ${mobileView === "chat" ? "hidden lg:flex" : "flex"}`}
+          className={`rounded-4xl border overflow-hidden flex flex-col min-h-0 ${mobileView === "chat" ? "hidden lg:flex" : "flex"}`}
           style={{ background: CARD, borderColor: BORDER }}>
-
           {/* Header */}
-          <div className="px-4 pt-4 pb-3 border-b flex-shrink-0"
+          <div className="px-4 pt-4 pb-3 border-b shrink-0"
             style={{ borderColor: BORDER, background: SURF }}>
             <div className="flex items-center justify-between mb-3">
               <p className="text-[14px] font-black" style={{ color: TEXT }}>💬 Conversations</p>
@@ -186,9 +208,8 @@ export function MessagesTab({ creatorUserId }: { creatorUserId: string }) {
               />
             </div>
           </div>
-
           {/* List */}
-          <div className="flex-1 overflow-y-auto divide-y"
+          <div className="flex-1 overflow-y-auto divide-y min-h-0"
             style={{ "--tw-divide-opacity": 1, borderColor: "rgba(124,58,237,0.06)" } as any}>
             {isLoading ? (
               <div className="flex flex-col gap-3 p-4 animate-pulse">
@@ -226,7 +247,7 @@ export function MessagesTab({ creatorUserId }: { creatorUserId: string }) {
         </div>
 
         {/* ── Chat panel ── */}
-        <div className={`lg:col-span-2 ${mobileView === "list" ? "hidden lg:block" : "block"}`}>
+        <div className={`lg:col-span-2 min-h-0 h-full ${mobileView === "list" ? "hidden lg:block" : "block"}`}>
           {selectedConversation ? (
             <AgencyMessageInterface
               creatorUserId={creatorUserId}
@@ -234,7 +255,7 @@ export function MessagesTab({ creatorUserId }: { creatorUserId: string }) {
               subscriberName={selectedConversation.user_name}
             />
           ) : (
-            <div className="h-full rounded-[20px] border flex items-center justify-center"
+            <div className="h-full rounded-4xl border flex items-center justify-center"
               style={{ background: CARD, borderColor: BORDER }}>
               <div className="flex flex-col items-center gap-4 text-center px-8">
                 <div className="size-16 rounded-2xl flex items-center justify-center text-3xl"
