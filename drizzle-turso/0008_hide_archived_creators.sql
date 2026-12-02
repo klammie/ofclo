@@ -1,0 +1,1 @@
+ALTER TABLE `creators` ADD `is_archived` integer DEFAULT false NOT NULL;

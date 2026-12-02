@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { toast } from "react-hot-toast";
+import { showAppToast } from "@/components/ui/app-toast";
 import { GiftSentAnimation, PostGiftOverlay, type GiftAnimationInfo } from "./GiftComponents";
 import { emitStatusXpEarned } from "@/lib/status-xp.client";
 import { trackFullscreenPostView } from "@/lib/quest-progress.client";
@@ -37,6 +37,13 @@ interface Post {
   isPpv?: boolean;
   ppvPrice?: number | null;
   isPurchased?: boolean;
+  mediaItems?: {
+    sortOrder: number;
+    mediaType: "image" | "video";
+    mediaUrl: string;
+    thumbnailUrl?: string | null;
+    duration?: number | null;
+  }[];
   [key: string]: any;
 }
 
@@ -414,7 +421,7 @@ export function CommentModal({ post, currentUserId, onClose, onCommentAdded }: {
         {/* Scrollable comments */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-4 min-h-0">
           {/* Caption as first "comment" */}
-          {caption && (
+          {caption && (!post.isLocked || post.ppvPrice) && (
             <div className="flex gap-3 pb-3 border-b" style={{ borderColor: "rgba(124,58,237,0.08)" }}>
               <MiniAvatar url={avatarUrl} name={creatorName} id={post.id} />
               <div className="flex-1 min-w-0">
@@ -458,7 +465,7 @@ export function CommentModal({ post, currentUserId, onClose, onCommentAdded }: {
                 <p className="text-[13px] leading-relaxed" style={{ color: "#f0eaff" }}>
                   <span className="font-black mr-1.5"
                     style={{ color: c.isOwn ? "#7c3aed" : "#f0eaff" }}>
-                    {c.user.username}
+                    {c.user.username || c.user.name}
                   </span>
                   {c.user.equippedBadges.map((badge) => (
                     <span key={badge.id} role="img" aria-label={badge.name} title={badge.name} className="mr-1">
@@ -668,7 +675,7 @@ function PostDetailModal({ post, onClose, onLike, onBookmark, bookmarked, onComm
           {/* Scrollable caption + comments */}
           <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col gap-4">
             {/* Caption */}
-            {caption && !post.isLocked && (
+            {caption && (!post.isLocked || post.ppvPrice) && (
               <div className="flex gap-3">
                 <MiniAvatar url={avatarUrl} name={creatorName} id={post.id} />
                 <div className="flex-1 min-w-0">
@@ -682,7 +689,7 @@ function PostDetailModal({ post, onClose, onLike, onBookmark, bookmarked, onComm
                 </div>
               </div>
             )}
-            {post.isLocked ? (
+            {post.isLocked && !post.ppvPrice ? (
               <div className="rounded-[14px] border p-4 flex flex-col gap-3"
                 style={{ background: "rgba(239,57,118,0.06)", borderColor: "rgba(239,57,118,0.25)" }}>
                 <p className="text-[12px] font-bold" style={{ color: TEXT }}>🔒 This post is exclusive to subscribers</p>
@@ -731,7 +738,7 @@ function PostDetailModal({ post, onClose, onLike, onBookmark, bookmarked, onComm
                     <div className="flex-1 min-w-0">
                       <p className="text-[13px] leading-relaxed" style={{ color: TEXT }}>
                         <span className="font-black mr-1.5" style={{ color: c.isOwn ? V : TEXT }}>
-                          {c.user.username}
+                          {c.user.username || c.user.name}
                         </span>
                         {c.user.equippedBadges.map((badge) => (
                           <span key={badge.id} role="img" aria-label={badge.name} title={badge.name} className="mr-1">
@@ -951,6 +958,7 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
   const [showGiftModal,     setShowGiftModal]     = useState(false);
   const [showFullscreen,    setShowFullscreen]    = useState(false);
   const [captionExpanded,   setCaptionExpanded]   = useState(false);
+  const [mediaSlide,        setMediaSlide]        = useState(0);
 
   // ── Double-tap to like ───────────────────────────────────────────────────────
   const [likeAnim,    setLikeAnim]    = useState(false);
@@ -960,6 +968,7 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
   const lastTap  = useRef<number>(0);
   const touchStartPos = useRef<{ x: number; y: number } | null>(null);
   const didScroll      = useRef(false);
+  const ignoreNextMediaClick = useRef(false);
 
   // ── Gift sent animation ───────────────────────────────────────────────────────
   const [giftAnim,     setGiftAnim]     = useState<(GiftAnimationInfo & { id: number }) | null>(null);
@@ -984,6 +993,17 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
   const caption         = post.description ?? post.caption ?? post.content ?? null;
   const isLong          = (caption?.length ?? 0) > 125;
   const timeAgo         = post.createdAt ? relTime(new Date(post.createdAt)) : "";
+  const mediaItems = post.mediaItems?.length
+    ? post.mediaItems
+    : [{
+        sortOrder: 0,
+        mediaType: post.mediaType === "video" ? "video" as const : "image" as const,
+        mediaUrl: post.mediaUrl ?? "",
+        thumbnailUrl: post.thumbnailUrl,
+        duration: post.duration,
+      }];
+  const slideIndex = Math.min(mediaSlide, Math.max(mediaItems.length - 1, 0));
+  const activeMedia = mediaItems[slideIndex];
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   async function handleLike(triggerAnim = false, x = 50, y = 50) {
@@ -1027,6 +1047,21 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
     if (dx > 8 || dy > 8) didScroll.current = true;
   }
   function handleMediaTap(e: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>) {
+    if ("changedTouches" in e && mediaItems.length > 1 && touchStartPos.current) {
+      const dx = e.changedTouches[0].clientX - touchStartPos.current.x;
+      if (Math.abs(dx) > 40) {
+        setMediaSlide((slide) => Math.max(0, Math.min(mediaItems.length - 1, slide + (dx < 0 ? 1 : -1))));
+        didScroll.current = true;
+        ignoreNextMediaClick.current = true;
+        setTimeout(() => { ignoreNextMediaClick.current = false; }, 350);
+        touchStartPos.current = null;
+        return;
+      }
+    }
+    if (!("changedTouches" in e) && ignoreNextMediaClick.current) {
+      ignoreNextMediaClick.current = false;
+      return;
+    }
     if ("changedTouches" in e && didScroll.current) {
       didScroll.current = false;
       touchStartPos.current = null;
@@ -1055,21 +1090,13 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
       if (!res.ok) throw new Error();
       const data = await res.json();
       setBookmarked(data.bookmarked);
-      toast.custom((t) => (
-        <div className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl transition-all duration-300 ${t.visible ? "opacity-100" : "opacity-0"}`}
-          style={{ background: data.bookmarked ? GRAD : CARD, border: `1px solid ${BORDER}`, color: TEXT, fontFamily: "'Be Vietnam Pro', sans-serif", minWidth: 180 }}>
-          <span className="text-[18px]">{data.bookmarked ? "🔖" : "✕"}</span>
-          <p className="text-[13px] font-black">{data.bookmarked ? "Post bookmarked!" : "Bookmark removed"}</p>
-        </div>
-      ), { duration: 2500, position: "bottom-center" });
+      showAppToast(
+        data.bookmarked ? "Post bookmarked!" : "Bookmark removed",
+        data.bookmarked ? "success" : "neutral",
+        data.bookmarked ? "🔖" : "✕",
+      );
     } catch {
-      toast.custom((t) => (
-        <div className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl ${t.visible ? "opacity-100" : "opacity-0"}`}
-          style={{ background: CARD, border: "1px solid rgba(239,57,118,0.4)", color: TEXT, fontFamily: "'Be Vietnam Pro', sans-serif" }}>
-          <span>⚠️</span>
-          <p className="text-[13px] font-black" style={{ color: P }}>Failed to update bookmark</p>
-        </div>
-      ), { duration: 2500, position: "bottom-center" });
+      showAppToast("Failed to update bookmark", "error", "⚠️");
     } finally { setIsBookmarking(false); }
   }
 
@@ -1147,14 +1174,63 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
                 )}
               </div>
             </>
-          ) : post.mediaType === "video" ? (
-            <video src={post.mediaUrl} poster={post.thumbnailUrl ?? undefined}
-              controls className="w-full h-full object-cover"
+          ) : activeMedia?.mediaType === "video" ? (
+            <video key={activeMedia.mediaUrl} src={activeMedia.mediaUrl}
+              poster={activeMedia.thumbnailUrl ?? undefined}
+              controls className="w-full h-full object-contain"
+              style={{ background: "#0d0d1a" }}
               controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} />
-          ) : post.mediaUrl ? (
-            <Image src={post.mediaUrl} alt={post.title ?? "Post"} fill className="object-cover" />
+          ) : activeMedia?.mediaUrl ? (
+            <Image src={activeMedia.mediaUrl} alt={post.title ?? "Post"} fill className="object-contain" />
           ) : (
             <div className="w-full h-full" style={{ background: placeholderGrad(post.id) }} />
+          )}
+
+          {mediaItems.length > 1 && !post.isLocked && (
+            <>
+              <div className="absolute top-3 right-3 z-10 rounded-full px-2.5 py-1 text-[11px] font-black text-white"
+                style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(4px)" }}>
+                {slideIndex + 1} / {mediaItems.length}
+              </div>
+              {slideIndex > 0 && (
+                <button type="button" aria-label="Previous media" onClick={(e) => {
+                  e.stopPropagation();
+                  setMediaSlide((slide) => Math.max(0, slide - 1));
+                }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}
+                  className="absolute left-3 top-1/2 z-10 size-9 -translate-y-1/2 rounded-full flex items-center justify-center text-white"
+                  style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M15 19l-7-7 7-7"/>
+                  </svg>
+                </button>
+              )}
+              {slideIndex < mediaItems.length - 1 && (
+                <button type="button" aria-label="Next media" onClick={(e) => {
+                  e.stopPropagation();
+                  setMediaSlide((slide) => Math.min(mediaItems.length - 1, slide + 1));
+                }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}
+                  className="absolute right-3 top-1/2 z-10 size-9 -translate-y-1/2 rounded-full flex items-center justify-center text-white"
+                  style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+              )}
+              <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5">
+                {mediaItems.map((item, index) => (
+                  <button key={`${item.sortOrder}-${item.mediaUrl}`} type="button"
+                    aria-label={`Show media ${index + 1}`}
+                    onClick={(e) => { e.stopPropagation(); setMediaSlide(index); }}
+                    onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}
+                    className="rounded-full transition-all"
+                    style={{
+                      width: index === slideIndex ? 18 : 6,
+                      height: 6,
+                      background: index === slideIndex ? "#fff" : "rgba(255,255,255,0.55)",
+                    }} />
+                ))}
+              </div>
+            </>
           )}
 
           {/* ── Double-tap heart burst overlay ── */}
@@ -1206,8 +1282,6 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
           </button>
           {/* Gift — only shown to non-owners */}
           {(currentUserId ?? "") !== (post.creator?.userId ?? post.creatorUserId) && (
-            <>
-            <PostGiftOverlay postId={post.id} initialTotal={post.giftCount ?? 0} />
             <button onClick={() => setShowGiftModal(true)}
               className="p-1.5 rounded-xl transition-all hover:scale-110 active:scale-95">
               <svg width="25" height="25" viewBox="0 0 24 24" fill="none"
@@ -1219,8 +1293,8 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
                 <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>
               </svg>
             </button>
-            </>
           )}
+          <PostGiftOverlay postId={post.id} initialTotal={post.giftCount ?? 0} />
           {/* Bookmark — pushed to right */}
           <button onClick={handleBookmark} disabled={isBookmarking}
             className="ml-auto p-1.5 rounded-xl transition-all hover:scale-110 active:scale-95">
@@ -1248,7 +1322,7 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
                 style={{ color: TEXT }}>
                 {creatorName}
               </a>
-              {post.isLocked ? (
+              {post.isLocked && !post.ppvPrice ? (
                 <span style={{ color: MUTED }}>🔒 Subscribe to read…</span>
               ) : captionExpanded || !isLong ? (
                 caption
@@ -1314,7 +1388,7 @@ export function PostCard({ post, currentUserId, onLikeUpdate }: PostCardProps) {
 
       {/* Fullscreen media viewer */}
       {showFullscreen && post.mediaUrl && !post.isLocked && (
-        <FullscreenMediaViewer post={post} onClose={() => setShowFullscreen(false)}
+        <FullscreenMediaViewer post={{ ...post, ...activeMedia }} onClose={() => setShowFullscreen(false)}
           onLike={(x, y) => { if (!post.isLiked) handleLike(true, x, y); else { setLikePos({ x, y }); setLikeAnim(true); setHeartBounce(true); setTimeout(() => setLikeAnim(false), 900); setTimeout(() => setHeartBounce(false), 400); } }} />
       )}
 

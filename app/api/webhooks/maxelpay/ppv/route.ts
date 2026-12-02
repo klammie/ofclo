@@ -5,6 +5,7 @@ import { ppvUnlocks } from "@/db/schema";
 import { grantStatusXp, STATUS_XP_REWARDS } from "@/lib/status-xp.service";
 import { verifyMaxelPaySignature } from "@/lib/nowpayments";
 import { recordQuestAction } from "@/lib/quest-progress.service";
+import { safeJsonParse } from "@/lib/utils/safe-json";
 
 function ack() {
   return NextResponse.json({ received: true });
@@ -21,18 +22,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  let payload: Record<string, unknown>;
-  try {
-    payload = JSON.parse(rawBody);
-  } catch {
+  const payload = safeJsonParse(rawBody);
+  if (!payload) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const data = typeof payload.data === "object" && payload.data !== null
-    ? payload.data as Record<string, unknown>
-    : payload;
-  const orderId = data.order_id ?? data.orderId ?? payload.order_id ?? payload.orderId;
-  const paymentStatus = data.payment_status ?? data.status ?? payload.payment_status ?? payload.status ?? payload.event;
+  const data = typeof (payload as Record<string, unknown>).data === "object" && (payload as Record<string, unknown>).data !== null
+    ? (payload as Record<string, unknown>).data as Record<string, unknown>
+    : payload as Record<string, unknown>;
+  const orderId = (data as Record<string, unknown>).order_id ?? (data as Record<string, unknown>).orderId ?? (payload as Record<string, unknown>).order_id ?? (payload as Record<string, unknown>).orderId;
+  const paymentStatus = (data as Record<string, unknown>).payment_status ?? (data as Record<string, unknown>).status ?? (payload as Record<string, unknown>).payment_status ?? (payload as Record<string, unknown>).status ?? (payload as Record<string, unknown>).event;
 
   if (typeof orderId !== "string") return ack();
 

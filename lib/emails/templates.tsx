@@ -7,6 +7,7 @@
 
 import Head from "next/head";
 import * as React from "react";
+import { APP_URL } from "@/lib/resend";
 
 // ─── Shared brand colours ─────────────────────────────────────────────────────
 const PINK    = "#ef3976";
@@ -17,7 +18,11 @@ const TEXT    = "#f0eaff";
 const MUTED   = "#a0a0c8";
 
 // ─── Base wrapper ─────────────────────────────────────────────────────────────
-function EmailBase({ children, preview }: { children: React.ReactNode; preview: string }) {
+function EmailBase({ children, preview, showAppLogo = false }: {
+  children: React.ReactNode;
+  preview: string;
+  showAppLogo?: boolean;
+}) {
   return (
     <html lang="en">
       <Head>
@@ -33,16 +38,31 @@ function EmailBase({ children, preview }: { children: React.ReactNode; preview: 
 
         {/* Logo header */}
         <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <div style={{
-            display: "inline-block",
-            background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`,
-            borderRadius: 12,
-            padding: "8px 20px",
-          }}>
-            <span style={{ color: "#fff", fontWeight: 900, fontSize: 20, letterSpacing: "-0.5px" }}>
-              Fanzluv
-            </span>
-          </div>
+          {showAppLogo ? (
+            <a href={APP_URL} style={{ display: "inline-block", color: "inherit", textDecoration: "none" }}>
+              <img
+                src={`${APP_URL.replace(/\/$/, "")}/fanzluv-logo.png`}
+                alt="Fanzluv"
+                width="44"
+                height="44"
+                style={{ display: "inline-block", verticalAlign: "middle", marginRight: 10 }}
+              />
+              <span style={{ color: TEXT, fontWeight: 900, fontSize: 20, letterSpacing: "-0.5px", verticalAlign: "middle" }}>
+                Fanzluv
+              </span>
+            </a>
+          ) : (
+            <div style={{
+              display: "inline-block",
+              background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`,
+              borderRadius: 12,
+              padding: "8px 20px",
+            }}>
+              <span style={{ color: "#fff", fontWeight: 900, fontSize: 20, letterSpacing: "-0.5px" }}>
+                Fanzluv
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Card */}
@@ -138,7 +158,7 @@ function SmallNote({ children }: { children: React.ReactNode }) {
 
 export function VerifyEmailTemplate({ verifyUrl, name }: { verifyUrl: string; name: string }) {
   return (
-    <EmailBase preview={`Verify your Fanzluv email address`}>
+    <EmailBase preview={`Verify your Fanzluv email address`} showAppLogo>
       <Heading>Verify your email address</Heading>
       <Body>
         Hey {name}! Welcome to Fanzluv. Click the button below to verify your email address
@@ -153,6 +173,40 @@ export function VerifyEmailTemplate({ verifyUrl, name }: { verifyUrl: string; na
         <span style={{ color: PINK, wordBreak: "break-all" }}>{verifyUrl}</span>
       </SmallNote>
       <SmallNote>This link expires in 24 hours. If you didn&apos;t create an account, you can ignore this email.</SmallNote>
+    </EmailBase>
+  );
+}
+
+export function VerificationCodeTemplate({ code, name }: { code: string; name: string }) {
+  return (
+    <EmailBase preview={`Your Fanzluv verification code: ${code}`} showAppLogo>
+      <div style={{ marginBottom: 16 }}>
+        <span style={{
+          display: "inline-block",
+          background: "rgba(124,58,237,0.12)",
+          border: "1px solid rgba(124,58,237,0.25)",
+          borderRadius: 999,
+          color: "#c4b5fd",
+          fontSize: 10,
+          fontWeight: 800,
+          letterSpacing: "0.12em",
+          padding: "6px 10px",
+          textTransform: "uppercase",
+        }}>
+          Account verification
+        </span>
+      </div>
+      <Heading>Verify your email address</Heading>
+      <Body>
+        Hi {name}, thanks for joining Fanzluv. Enter this one-time code to verify your email and finish setting up your account.
+      </Body>
+      <CodeBox code={code} />
+      <p style={{ color: MUTED, fontSize: 12, lineHeight: 1.6, margin: "0 0 24px", textAlign: "center" }}>
+        This code expires in <strong style={{ color: TEXT }}>15 minutes</strong>.
+      </p>
+      <Divider />
+      <SmallNote>For your security, never share this code with anyone.</SmallNote>
+      <SmallNote>If you didn&apos;t request an account, you can safely ignore this email.</SmallNote>
     </EmailBase>
   );
 }

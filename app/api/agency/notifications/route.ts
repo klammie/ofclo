@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { agencies, agencyCreators, creators, notifications } from "@/db/schema";
-import { eq, sql, and, inArray } from "drizzle-orm";
+import { eq, sql, and, inArray, isNull } from "drizzle-orm";
 import { getAgencyNotifications } from "@/lib/queries/agency";
 
 export async function GET(req: NextRequest) {
@@ -51,7 +51,10 @@ export async function HEAD() {
       .select({ creatorUserId: creators.userId })
       .from(agencyCreators)
       .innerJoin(creators, eq(creators.id, agencyCreators.creatorId))
-      .where(eq(agencyCreators.agencyId, agency.id));
+      .where(and(
+        eq(agencyCreators.agencyId, agency.id),
+        isNull(agencyCreators.archivedAt),
+      ));
 
     if (managedCreators.length === 0) {
       return new Response(null, { status: 200, headers: { 'X-Unread-Count': '0' } });

@@ -2,11 +2,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
-import { conversations, messages } from "@/db/schema";
-import { sql } from "drizzle-orm";
+import { conversations, messages, agencies, agencyCreators } from "@/db/schema";
+import { sql, eq, and } from "drizzle-orm";
+import { getManagedCreatorByUserId } from "@/lib/auth/agency";
 
 export async function POST(req: NextRequest) {
-  const { error } = await assertRole(req, "agency");
+  const { session, error } = await assertRole(req, "agency");
   if (error) return error;
 
   try {
@@ -23,6 +24,14 @@ export async function POST(req: NextRequest) {
 
     if (!creatorUserId || !toUserId || (!content && !mediaUrl)) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+
+    const managed = await getManagedCreatorByUserId(session.user.id, creatorUserId);
+    if (!managed) {
+      return NextResponse.json(
+        { error: "This creator is not managed by your agency" },
+        { status: 403 }
+      );
     }
 
     const priceCents = Math.round(Number(ppvPrice) * 100);

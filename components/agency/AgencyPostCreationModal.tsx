@@ -60,35 +60,43 @@ export function AgencyPostCreationModal({
 
   const [title,       setTitle]       = useState("");
   const [description, setDescription] = useState("");
-  const [mediaType,   setMediaType]   = useState<"image" | "video">("image");
   const [isLocked,    setIsLocked]    = useState(false);
   const [ppvPrice,    setPpvPrice]    = useState("");
   const [status,      setStatus]      = useState<"published" | "scheduled" | "draft">("published");
   const [schedDate,   setSchedDate]   = useState("");
   const [schedTime,   setSchedTime]   = useState("");
 
-  const [uploadedMedia, setUploadedMedia] = useState<UploadResult | null>(null);
+  const [uploadedMedia, setUploadedMedia] = useState<UploadResult[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   function handleUploadComplete(result: UploadResult) {
-    setUploadedMedia(result);
-    setMediaType(result.type);
-    setError(null);
+    setUploadedMedia((media) => [...media, result]);
   }
 
-  async function handleDeleteMedia() {
-    if (!uploadedMedia) return;
+  async function handleDeleteMedia(mediaToDelete: UploadResult) {
     const res = await fetch("/api/upload/delete", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ blobName: uploadedMedia.blobName, container: uploadedMedia.container }),
+      body: JSON.stringify({ blobName: mediaToDelete.blobName, container: mediaToDelete.container }),
     });
-    if (res.ok) setUploadedMedia(null);
+    if (!res.ok) throw new Error("Failed to delete uploaded media");
+    setUploadedMedia((media) => media.filter((item) => item.blobName !== mediaToDelete.blobName));
+  }
+
+  const primaryMedia = uploadedMedia[0];
+
+  function getMediaItems(items: UploadResult[]) {
+    return items.map((item) => ({
+      mediaUrl: item.url,
+      mediaType: item.type,
+      thumbnailUrl: item.thumbnailUrl ?? null,
+      duration: item.duration ? Math.round(item.duration) : null,
+    }));
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!uploadedMedia) { setError("Please upload media first"); return; }
+    if (uploadedMedia.length === 0) { setError("Please upload at least one image or video"); return; }
     if (status === "scheduled" && !schedDate) { setError("Please select a date"); return; }
     if (status === "scheduled" && !schedTime) { setError("Please select a time"); return; }
 
@@ -106,10 +114,11 @@ export function AgencyPostCreationModal({
             creatorId,
             title:        title || null,
             description:  description || null,
-            mediaType,
-            mediaUrl:     uploadedMedia.url,
-            thumbnailUrl: uploadedMedia.thumbnailUrl,
-            duration:     uploadedMedia.duration,
+            mediaType:    primaryMedia.type,
+            mediaUrl:     primaryMedia.url,
+            thumbnailUrl: primaryMedia.thumbnailUrl,
+            duration:     primaryMedia.duration,
+            mediaItems:   getMediaItems(uploadedMedia),
             isLocked,
             ppvPrice:     isLocked && ppvPrice ? parseFloat(ppvPrice) : null,
             status,
@@ -129,6 +138,7 @@ export function AgencyPostCreationModal({
       }
     });
   }
+
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -166,31 +176,44 @@ export function AgencyPostCreationModal({
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
 
           {/* Media uploader */}
-          {!uploadedMedia ? (
+          {uploadedMedia.length < 10 && (
             <Field label="Media" required>
               <MediaUploader
                 type="both"
                 container="posts"
                 generateThumbnail
+                maxFiles={10 - uploadedMedia.length}
                 onUploadComplete={handleUploadComplete}
+                onUploadStart={() => setError(null)}
                 onUploadError={setError}
                 disabled={isPending}
               />
             </Field>
-          ) : (
-            <Field label="Media">
-              <MediaPreview
-                url={uploadedMedia.url}
-                type={uploadedMedia.type}
-                thumbnailUrl={uploadedMedia.thumbnailUrl}
-                onDelete={handleDeleteMedia}
-                className="w-full max-h-64 rounded-xl overflow-hidden"
-              />
-              {uploadedMedia.type === "video" && uploadedMedia.duration && (
-                <p className="text-[10px] mt-1" style={{ color: MUTED }}>
-                  ⏱ {Math.round(uploadedMedia.duration)}s
-                </p>
-              )}
+          )}
+          {uploadedMedia.length > 0 && (
+            <Field label={`Selected media (${uploadedMedia.length}/10)`} hint="The first item is used as the post cover. Drag files in together to upload a mix of images and videos.">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {uploadedMedia.map((media, index) => (
+                  <div key={media.blobName} className="relative">
+                    <MediaPreview
+                      url={media.url}
+                      type={media.type}
+                      thumbnailUrl={media.thumbnailUrl}
+                      onDelete={() => handleDeleteMedia(media)}
+                      className="w-full rounded-xl overflow-hidden"
+                    />
+                    {media.type === "video" && media.duration && (
+                      <p className="text-[10px] mt-1" style={{ color: MUTED }}>
+                        ⏱ {Math.round(media.duration)}s
+                      </p>
+                    )}
+                    {index === 0 && (
+                      <span className="absolute left-2 top-2 rounded-md px-2 py-1 text-[9px] font-black text-white"
+                        style={{ background: "rgba(0,0,0,0.65)" }}>COVER</span>
+                    )}
+                  </div>
+                ))}
+              </div>
             </Field>
           )}
 
@@ -305,13 +328,13 @@ export function AgencyPostCreationModal({
           </button>
           <button
             onClick={handleSubmit}
-            disabled={isPending || !uploadedMedia}
+            disabled={isPending || uploadedMedia.length === 0}
             className="flex-1 py-2.5 rounded-xl text-[12px] font-black text-white transition-all flex items-center justify-center gap-2"
             style={{
-              background: isPending || !uploadedMedia ? "rgba(124,58,237,0.2)" : GRAD,
-              boxShadow:  isPending || !uploadedMedia ? "none" : "0 4px 14px rgba(124,58,237,0.3)",
+              background: isPending || uploadedMedia.length === 0 ? "rgba(124,58,237,0.2)" : GRAD,
+              boxShadow:  isPending || uploadedMedia.length === 0 ? "none" : "0 4px 14px rgba(124,58,237,0.3)",
               opacity:    isPending ? 0.7 : 1,
-              cursor:     !uploadedMedia ? "not-allowed" : "pointer",
+              cursor:     uploadedMedia.length === 0 ? "not-allowed" : "pointer",
             }}>
             {isPending ? (
               <><svg className="animate-spin size-4" viewBox="0 0 24 24" fill="none">

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "sonner";
+import { showAppToast } from "@/components/ui/app-toast";
 import { Loader2 } from "lucide-react";
 
 export function ProfileSetupForm() {
@@ -49,14 +49,14 @@ export function ProfileSetupForm() {
       const result = await createProfile(data);
       
       if (result.success) {
-        toast.success("Profile created successfully!");
+        showAppToast("Profile created successfully!");
         router.push("/profile");
         router.refresh();
       } else {
-        toast.error(result.error || "Failed to create profile");
+        showAppToast(result.error || "Failed to create profile", "error");
       }
     } catch (error) {
-      toast.error("An unexpected error occurred");
+      showAppToast("An unexpected error occurred", "error");
     } finally {
       setIsLoading(false);
     }

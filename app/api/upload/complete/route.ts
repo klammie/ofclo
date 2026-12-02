@@ -41,6 +41,12 @@ export async function POST(req: NextRequest) {
     };
 
     const { blobName, container, size, contentType, width, height } = body;
+    if (!["posts", "covers", "avatars"].includes(container)) {
+      return NextResponse.json({ error: "Invalid upload container" }, { status: 400 });
+    }
+    if (!blobName.startsWith(`${session.user.id}_`) && !blobName.includes(`/${session.user.id}_`)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     // Validation
     if (!blobName || !container || !size || !contentType) {

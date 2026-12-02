@@ -2,6 +2,7 @@
 // Custom Next.js server with Socket.IO support
 // TypeScript version with proper ESM imports
 
+import 'dotenv/config';
 import { createServer } from 'http';
 import { parse } from 'url';
 import next from 'next';
@@ -45,6 +46,7 @@ async function initializeDatabase() {
 app.prepare().then(async () => {
   // Initialize database first
   await initializeDatabase();
+  const { auth } = await import('./app/lib/auth.js');
 
   const server = createServer(async (req, res) => {
     try {
@@ -58,11 +60,22 @@ app.prepare().then(async () => {
   });
 
   // Initialize Socket.IO
+  const allowedOrigins = process.env.NEXT_PUBLIC_URL
+    ? [process.env.NEXT_PUBLIC_URL]
+    : [`http://localhost:${port}`];
+
   const io = new SocketIOServer(server, {
     path: '/api/socket/io',
     addTrailingSlash: false,
     cors: {
-      origin: process.env.NEXT_PUBLIC_URL || `http://localhost:${port}`,
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.includes(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error('Not allowed by CORS'));
+        }
+      },
       methods: ['GET', 'POST'],
       credentials: true,
     },
@@ -74,11 +87,27 @@ app.prepare().then(async () => {
     console.log(`[Socket.IO] Client connected: ${socket.id}`);
 
     // Authenticate user
-    socket.on('authenticate', (userId: string) => {
-      console.log(`[Socket.IO] User ${userId} authenticated`);
-      socket.data.userId = userId;
-      socket.join(`user:${userId}`);
-      socket.emit('authenticated', { userId });
+    socket.on('authenticate', async (userId: string, callback: (response: { success?: boolean; userId?: string; error?: string }) => void) => {
+      try {
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(socket.handshake.headers)) {
+          if (typeof value === "string") headers.set(name, value);
+          else if (Array.isArray(value)) headers.set(name, value.join(","));
+        }
+        const session = await auth.api.getSession({ headers });
+        if (!session?.user || session.user.id !== userId) {
+          callback({ error: "Unauthorized" });
+          socket.disconnect();
+          return;
+        }
+        socket.data.userId = userId;
+        socket.join(`user:${userId}`);
+        callback({ success: true, userId });
+      } catch (error) {
+        console.error('[Socket.IO] Authentication error:', error);
+        callback({ error: 'Authentication failed' });
+        socket.disconnect();
+      }
     });
 
     // Send message
@@ -89,7 +118,7 @@ app.prepare().then(async () => {
     }) => {
       try {
         const { fromUserId, toUserId, content } = data;
-        console.log(`[Socket.IO] Message from ${fromUserId} to ${toUserId}`);
+        // Message content logging removed for security
 
         // Validate content
         if (!content || !content.trim()) {
@@ -145,6 +174,10 @@ app.prepare().then(async () => {
     }) => {
       try {
         const { userId, otherUserId } = data;
+        if (!socket.data.userId || userId !== socket.data.userId) {
+          socket.emit('error', { message: 'Unauthorized' });
+          return;
+        }
 
         await db
           .update(messages)
@@ -168,12 +201,14 @@ app.prepare().then(async () => {
 
     // Typing indicators
     socket.on('typing_start', (data: { fromUserId: string; toUserId: string }) => {
+      if (!socket.data.userId || data.fromUserId !== socket.data.userId) return;
       io.to(`user:${data.toUserId}`).emit('user_typing', {
         userId: data.fromUserId,
       });
     });
 
     socket.on('typing_stop', (data: { fromUserId: string; toUserId: string }) => {
+      if (!socket.data.userId || data.fromUserId !== socket.data.userId) return;
       io.to(`user:${data.toUserId}`).emit('user_stopped_typing', {
         userId: data.fromUserId,
       });

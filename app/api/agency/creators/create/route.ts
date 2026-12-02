@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import bcrypt from "bcryptjs";
 import { getDefaultAgencyId, linkCreatorToAgency } from "@/lib/agency-assignment";
+import { createCreatorSchema } from "@/lib/validation";
 
 async function getAgencyId(userId: string): Promise<string> {
   const [agency] = await db
@@ -42,15 +43,16 @@ export async function POST(req: NextRequest) {
   const agencyId = await getDefaultAgencyId();
   const body = await req.json().catch(() => ({}));
 
+  // Validate input
+  const validated = createCreatorSchema.parse(body);
+
   const {
     name, email, username: rawUsername, password,
-    bio, standardPrice, vipPrice,
+    bio, standardPrice, vipPrice, rarity,
     avatarUrl, coverUrl, location, website,
     sendWelcomeEmail = true,
-  } = body;
+  } = validated;
 
-  if (!name?.trim())  return NextResponse.json({ error: "name is required" },  { status: 400 });
-  if (!email?.trim()) return NextResponse.json({ error: "email is required" }, { status: 400 });
   if (!sendWelcomeEmail && (!password || password.length < 8)) {
     return NextResponse.json({ error: "Password must be at least 8 characters" }, { status: 400 });
   }
@@ -62,32 +64,30 @@ export async function POST(req: NextRequest) {
     ? rawUsername.trim().toLowerCase().replace(/[^a-z0-9_]/g, "")
     : toUsername(name.trim());
   const username = await uniqueUsername(baseUsername);
-
-  const newUserId = randomUUID();
+  let newUserId: string | null = null;
 
   try {
     // Hash password if provided
     const hashedPassword = password ? await bcrypt.hash(password, 12) : null;
-console.log("[agency/creators/create] hashedPassword is", hashedPassword ? "SET" : "NULL", "| sendWelcomeEmail:", sendWelcomeEmail, "| password received:", !!password);
 
-// Then make the validation stricter — if no email AND no password, reject early:
-if (!sendWelcomeEmail && !hashedPassword) {
-  return NextResponse.json({ error: "Password is required when not sending welcome email" }, { status: 400 });
-}
+    // Validation: if no email AND no password, reject early
+    if (!sendWelcomeEmail && !hashedPassword) {
+      return NextResponse.json({ error: "Password is required when not sending welcome email" }, { status: 400 });
+    }
 
     const { user: createdUser } = await auth.api.createUser({
-  body: {
-    name:     name.trim(),
-    email:    email.toLowerCase().trim(),
-    password: password ?? undefined,
-    role:     "creator",
-    data: {
-      emailVerified: true,
-    },
-  },
-});
+      body: {
+        name:     name.trim(),
+        email:    email.toLowerCase().trim(),
+        password: password ?? undefined,
+        role:     "creator",
+        data: {
+          emailVerified: true,
+        },
+      },
+    });
 
-const newUserId = createdUser.id;
+    newUserId = createdUser.id;
 
     await db.insert(profiles).values({
       id:        newUserId,
@@ -109,6 +109,7 @@ const newUserId = createdUser.id;
       standardPrice:   standardPrice != null ? Math.round(Number(standardPrice)) : 999,
       // VIP prices are stored as dollar decimals.
       vipPrice:        vipPrice != null ? (Number(vipPrice) / 100).toFixed(2) : "24.99",
+      rarity:          rarity ?? "common",
       isVerified:      false,
       status:          "active",
       subscriberCount: 0,
@@ -147,7 +148,9 @@ const newUserId = createdUser.id;
   } catch (e: any) {
     console.error("[agency/creators/create] ERROR:", e?.message ?? e);
     // Clean up on failure
-    await db.delete(user).where(eq(user.id, newUserId)).catch(() => {});
-    return NextResponse.json({ error: "Failed to create creator", detail: e?.message }, { status: 500 });
+    if (newUserId) {
+      await db.delete(user).where(eq(user.id, newUserId)).catch(() => {});
+    }
+    return NextResponse.json({ error: "Failed to create creator" }, { status: 500 });
   }
 }

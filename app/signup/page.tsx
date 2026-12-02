@@ -233,17 +233,17 @@ export default function SignupPage() {
     setLoading(true);
     setError("");
     try {
-      const { error: signupError } = await authClient.signUp.email({
-        name,
-        email,
-        password,
-        callbackURL: "/dashboard",
+      const response = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password }),
       });
-      if (signupError) {
-        setError(signupError.message ?? "Sign up failed. Please try again.");
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.error ?? "Sign up failed. Please try again.");
         return;
       }
-      router.push(`/verify-email?sent=true&email=${encodeURIComponent(email.trim())}`);
+      router.push(`/verify-email-modal?email=${encodeURIComponent(email.trim())}`);
     } catch (e: any) {
       setError(e.message ?? "Sign up failed. Please try again.");
     } finally {

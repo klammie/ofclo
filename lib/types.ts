@@ -3,7 +3,6 @@
 // All types use BetterAuth's user table structure
 
 import type { InferSelectModel, SQL } from "drizzle-orm";
-import type { ShopItemRarity } from "./shop.service";
 import type {
   user, creators, agencies, posts, subscriptions, tips,
   transactions, payouts, reports, creatorWallets, profiles,

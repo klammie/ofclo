@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import { emitStatusXpEarned } from "@/lib/status-xp.client";
 import { createPortal } from "react-dom";
 import { CommentModal } from "@/components/feed/PostCard";
-import { GiftModal, GiftSentAnimation, type GiftAnimationInfo } from "@/components/feed/GiftComponents";
+import { GiftModal, GiftSentAnimation, PostGiftOverlay, type GiftAnimationInfo } from "@/components/feed/GiftComponents";
 import { trackFullscreenPostView } from "@/lib/quest-progress.client";
+import { showAppToast } from "@/components/ui/app-toast";
+import { CreatorSubscriptionPlanDialog } from "@/components/subscriptions/CreatorSubscriptionPlanDialog";
+import { type CreatorSubscriptionPlan } from "@/lib/creator-subscription-pricing";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type CreatorRarity = "common" | "rare" | "epic" | "legendary";
@@ -20,11 +23,13 @@ type ExplorePost = {
   creatorIsVerified: boolean;
   creatorRarity: CreatorRarity;
   isSubscribed: boolean;
+  standardPrice: number;
   mediaUrl: string | null;
   mediaType: "image" | "video";
   thumbnailUrl: string | null;
   caption: string | null;
   isLocked: boolean;
+  ppvPrice?: number | string | null;
   likeCount: number;
   commentCount: number;
   isLiked: boolean;
@@ -215,7 +220,7 @@ function PostModal({ post, currentUserId, onClose, onLike, onBookmark, onSubscri
   onClose: () => void;
   onLike: (id: string) => void;
   onBookmark: (id: string) => void;
-  onSubscribe: (creatorId: string) => void;
+  onSubscribe: (creatorId: string, basePrice: number) => void;
   onCommentAdded: (id: string) => void;
 }) {
   const router = useRouter();
@@ -297,14 +302,14 @@ function PostModal({ post, currentUserId, onClose, onLike, onBookmark, onSubscri
               </div>
               <p className="text-[13px] font-bold text-white flex-1 truncate">{post.creatorName}</p>
               {!post.isSubscribed && (
-                <button onClick={() => onSubscribe(post.creatorId)} className="flex-shrink-0 rounded-lg px-3 py-1.5 text-[10px] font-bold border transition-all active:scale-95" style={{ background: `${r.color}15`, borderColor: `${r.color}40`, color: r.color, cursor: "pointer" }}>
+                <button onClick={() => onSubscribe(post.creatorId, post.standardPrice)} className="flex-shrink-0 rounded-lg px-3 py-1.5 text-[10px] font-bold border transition-all active:scale-95" style={{ background: `${r.color}15`, borderColor: `${r.color}40`, color: r.color, cursor: "pointer" }}>
                   Subscribe
                 </button>
               )}
             </div>
             {post.caption && (
               <p className="text-[12px] text-white/85 leading-snug mb-3 line-clamp-2">
-                {post.isLocked ? <span className="text-white/40">🔒 Subscribe to read the caption…</span> : post.caption}
+                {post.isLocked && !post.ppvPrice ? <span className="text-white/40">🔒 Subscribe to read the caption…</span> : post.caption}
               </p>
             )}
           </div>
@@ -334,6 +339,7 @@ function PostModal({ post, currentUserId, onClose, onLike, onBookmark, onSubscri
                   <span className="text-[11px] font-bold text-white">Gift</span>
                 </button>
               )}
+              <PostGiftOverlay postId={post.id} />
               <button aria-label={post.isBookmarked ? "Remove bookmark" : "Bookmark post"} onClick={() => onBookmark(post.id)} className="explore-action-btn" style={{ background: "none", border: "none", cursor: "pointer" }}>
                 <svg width="24" height="24" viewBox="0 0 24 24" fill={post.isBookmarked ? "#7c3aed" : "none"} stroke={post.isBookmarked ? "#7c3aed" : "white"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
@@ -421,7 +427,7 @@ function PostModal({ post, currentUserId, onClose, onLike, onBookmark, onSubscri
                 Message
               </button>
             ) : (
-              <button onClick={() => onSubscribe(post.creatorId)} className="flex-shrink-0 rounded-xl px-3 py-1.5 text-[11px] font-bold border transition-all hover:opacity-80 active:scale-95" style={{ background: `${r.color}12`, borderColor: `${r.color}35`, color: r.color, cursor: "pointer" }}>
+              <button onClick={() => onSubscribe(post.creatorId, post.standardPrice)} className="flex-shrink-0 rounded-xl px-3 py-1.5 text-[11px] font-bold border transition-all hover:opacity-80 active:scale-95" style={{ background: `${r.color}12`, borderColor: `${r.color}35`, color: r.color, cursor: "pointer" }}>
                 Subscribe
               </button>
             )}
@@ -443,7 +449,7 @@ function PostModal({ post, currentUserId, onClose, onLike, onBookmark, onSubscri
                 <div>
                   <p className="text-[12px] leading-relaxed" style={{ color: "rgba(232,228,240,0.72)" }}>
                     <span className="font-bold mr-1.5" style={{ color: TEXT }}>{post.creatorName}</span>
-                    {post.isLocked ? <span style={{ color: "rgba(232,228,240,0.3)" }}>🔒 Subscribe to read the full caption…</span> : post.caption}
+                    {post.isLocked && !post.ppvPrice ? <span style={{ color: "rgba(232,228,240,0.3)" }}>🔒 Subscribe to read the full caption…</span> : post.caption}
                   </p>
                   <p className="text-[10px] mt-1" style={{ color: "rgba(232,228,240,0.25)" }}>{relTime(post.createdAt)}</p>
                 </div>
@@ -453,7 +459,7 @@ function PostModal({ post, currentUserId, onClose, onLike, onBookmark, onSubscri
               <div className="rounded-xl border p-4 flex flex-col gap-3" style={{ background: "rgba(239,57,118,0.05)", borderColor: "rgba(239,57,118,0.2)" }}>
                 <p className="text-[12px] font-bold" style={{ color: TEXT }}>🔒 This post is exclusive to subscribers</p>
                 <p className="text-[11px]" style={{ color: MUTED }}>Subscribe to {post.creatorName} to see the full post, caption and comments.</p>
-                <button onClick={() => onSubscribe(post.creatorId)} className="w-full py-2.5 rounded-xl text-[12px] font-bold text-white transition-all hover:opacity-90 active:scale-[0.98]" style={{ background: GRAD, border: "none", cursor: "pointer", boxShadow: "0 4px 16px rgba(124,58,237,0.3)" }}>
+                <button onClick={() => onSubscribe(post.creatorId, post.standardPrice)} className="w-full py-2.5 rounded-xl text-[12px] font-bold text-white transition-all hover:opacity-90 active:scale-[0.98]" style={{ background: GRAD, border: "none", cursor: "pointer", boxShadow: "0 4px 16px rgba(124,58,237,0.3)" }}>
                   Subscribe Now
                 </button>
               </div>
@@ -612,6 +618,10 @@ export default function ExploreGrid({ initialPosts = [], currentUserId }: Explor
   const [isLoadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore]           = useState(true);
   const [page, setPage]                 = useState(0);
+  const [selectedSubscriptionPlan, setSelectedSubscriptionPlan] = useState<CreatorSubscriptionPlan>("yearly");
+  const [isSubscriptionDialogOpen, setIsSubscriptionDialogOpen] = useState(false);
+  const [pendingCreatorId, setPendingCreatorId] = useState<string | null>(null);
+  const [pendingCreatorPrice, setPendingCreatorPrice] = useState<number>(0);
 
   const fetchPosts = useCallback(async (cat: PostCategory, q: string, pg: number, append = false) => {
     if (!append) setIsLoading(true);
@@ -662,22 +672,36 @@ export default function ExploreGrid({ initialPosts = [], currentUserId }: Explor
     await fetch("/api/posts/bookmark", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ postId }) }).catch(() => null);
   }, []);
 
-  const handleSubscribe = useCallback(async (creatorId: string) => {
+  const handleSubscribe = useCallback((creatorId: string, basePrice: number) => {
+    setPendingCreatorId(creatorId);
+    setPendingCreatorPrice(basePrice);
+    setIsSubscriptionDialogOpen(true);
+  }, []);
+
+  const handlePurchaseSubscription = useCallback(async () => {
+    if (!pendingCreatorId) return;
     try {
       const response = await fetch("/api/subscriptions/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ creatorId, tier: "standard" }),
+        body: JSON.stringify({
+          creatorId: pendingCreatorId,
+          tier: "standard",
+          plan: selectedSubscriptionPlan,
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Subscription failed");
       emitStatusXpEarned(data.statusXpAwarded);
-      setPosts((prev) => prev.map((p) => p.creatorId === creatorId ? { ...p, isSubscribed: true } : p));
-      setSelectedPost((prev) => prev?.creatorId === creatorId ? { ...prev, isSubscribed: true } : prev);
+      showAppToast("Successfully subscribed!", "success", "✨");
+      setPosts((prev) => prev.map((p) => p.creatorId === pendingCreatorId ? { ...p, isSubscribed: true } : p));
+      setSelectedPost((prev) => prev?.creatorId === pendingCreatorId ? { ...prev, isSubscribed: true } : prev);
+      setIsSubscriptionDialogOpen(false);
+      setPendingCreatorId(null);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Subscription failed");
+      showAppToast(error instanceof Error ? error.message : "Subscription failed", "error");
     }
-  }, []);
+  }, [pendingCreatorId, selectedSubscriptionPlan]);
 
   const handleCommentAdded = useCallback((postId: string) => {
     setPosts((prev) => prev.map((p) => p.id === postId ? { ...p, commentCount: p.commentCount + 1 } : p));
@@ -696,9 +720,7 @@ export default function ExploreGrid({ initialPosts = [], currentUserId }: Explor
       <div className="flex flex-col gap-5" style={{ animation: "exploreFadeIn 0.5s ease both" }}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-col gap-2.5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.22em]" style={{ color: V }}>
-              Explore
-            </p>
+           
             <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em]" style={{ color: TEXT }}>
               Discover{" "}
               <span style={{ background: GRAD, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>
@@ -798,6 +820,20 @@ export default function ExploreGrid({ initialPosts = [], currentUserId }: Explor
           onCommentAdded={handleCommentAdded}
         />
       )}
+
+      {/* Subscription plan dialog */}
+      <CreatorSubscriptionPlanDialog
+        open={isSubscriptionDialogOpen}
+        selectedPlan={selectedSubscriptionPlan}
+        basePrice={pendingCreatorPrice}
+        isPurchasing={false}
+        onSelectPlan={setSelectedSubscriptionPlan}
+        onPurchase={handlePurchaseSubscription}
+        onClose={() => {
+          setIsSubscriptionDialogOpen(false);
+          setPendingCreatorId(null);
+        }}
+      />
     </div>
   );
 }

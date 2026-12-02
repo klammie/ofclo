@@ -22,14 +22,20 @@ export async function POST(
   // - Setting banned = true on the user record
   // - Storing ban reason + expiry
   // - Revoking all active sessions for the user immediately
-  await auth.api.banUser({
-    body: {
-      userId:    id,
-      banReason: reason,
-      banExpiresIn: expiresIn,
-    },
-    headers: req.headers,
-  });
-
-  return NextResponse.json({ success: true });
+  try {
+    const result = await auth.api.banUser({
+      body: {
+        userId: id,
+        banReason: reason,
+        banExpiresIn: expiresIn,
+      },
+      headers: req.headers,
+    });
+    if (!result || ("success" in result && result.success === false)) {
+      return NextResponse.json({ error: "Failed to ban user" }, { status: 400 });
+    }
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to ban user" }, { status: 500 });
+  }
 }

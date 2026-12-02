@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { creators, profiles, user, agencies, agencyCreators } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -31,7 +31,10 @@ export async function GET() {
       .innerJoin(agencyCreators, eq(agencyCreators.creatorId, creators.id))
       .innerJoin(user,    eq(user.id,     creators.userId))
       .leftJoin(profiles, eq(profiles.id, creators.userId))
-      .where(eq(agencyCreators.agencyId, agency.id));
+      .where(and(
+        eq(agencyCreators.agencyId, agency.id),
+        isNull(agencyCreators.archivedAt),
+      ));
 
     return NextResponse.json({ creators: rows });
   } catch (e: any) {

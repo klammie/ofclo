@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
 import {
@@ -9,6 +9,22 @@ import {
 } from "@/components/auth/AuthUi";
 
 export default function ResetPasswordPage() {
+  return (
+    <Suspense
+      fallback={
+        <AuthShell title="Set a new password">
+          <p className="text-center text-[12px]" style={{ color: "rgba(240,234,255,0.4)" }}>
+            Loading reset link…
+          </p>
+        </AuthShell>
+      }
+    >
+      <ResetPasswordForm />
+    </Suspense>
+  );
+}
+
+function ResetPasswordForm() {
   const searchParams = useSearchParams();
   const router       = useRouter();
   const token        = searchParams.get("token") ?? "";

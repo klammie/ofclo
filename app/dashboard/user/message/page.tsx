@@ -44,19 +44,12 @@ export default async function UserMessagesPage() {
         className="flex shrink-0 flex-col gap-1.5 px-4 pt-4 md:px-0 md:pt-2"
         style={{ animation: "msgFadeUp 0.4s ease both" }}
       >
-        <p className="text-[11px] font-bold uppercase tracking-[0.22em]" style={{ color: V }}>
-          Inbox
-        </p>
+       
         <div className="flex items-center gap-3">
           <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.02em]" style={{ color: TEXT }}>
             Messages
           </h1>
-          <span
-            className="rounded-full border px-3 py-1 text-[10px] font-bold tabular-nums"
-            style={{ background: "rgba(124,58,237,0.08)", borderColor: BORDER, color: "#a78bfa" }}
-          >
-            {conversations.length} {conversations.length === 1 ? "chat" : "chats"}
-          </span>
+        
         </div>
         <p className="text-[13px] leading-relaxed" style={{ color: MUTED }}>
           Chat with creators you subscribe to

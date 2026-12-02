@@ -6,6 +6,7 @@ import { getConversationHistory, getAiSettings, recordPpvOffer } from "@/lib/que
 import { db } from "@/db";
 import { creators } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getManagedCreatorByUserId } from "@/lib/auth/agency";
 
 const MODEL = "openai/gpt-oss-120b";
 const MAX_TOKENS = 300; // Keep responses short to save tokens
@@ -19,6 +20,10 @@ export async function POST(req: NextRequest) {
 
     if (!creatorUserId || !subscriberUserId) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+    const managed = await getManagedCreatorByUserId(session.user.id, creatorUserId);
+    if (!managed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     // Check rate limits

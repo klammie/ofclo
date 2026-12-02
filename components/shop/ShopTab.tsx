@@ -1,6 +1,7 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { showAppToast } from "@/components/ui/app-toast";
 import { useShop } from "@/lib/hooks/user-shop";
 import MysteryBoxOpener from "@/components/shop/MysteryBoxOpener";
 import { MYSTERY_BOXES, type ShopItem, type ShopCategory, type ShopItemRarity } from "@/lib/types";
@@ -143,26 +144,6 @@ function ConfirmModal({ item, userCoins, isPurchasing, onConfirm, onCancel }: {
   );
 }
 
-// ─── Purchase toast ───────────────────────────────────────────────────────────
-function PurchaseToast({ item, onDone }: { item: ShopItem; onDone: () => void }) {
-  useEffect(() => { const t = setTimeout(onDone, 3000); return () => clearTimeout(t); }, [onDone]);
-  const r = RARITY[item.rarity as ShopItemRarity];
-  return (
-    <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl border px-4 py-3"
-      style={{ background: CARD, borderColor: r.border, boxShadow: "0 8px 32px rgba(0,0,0,0.4)", animation: "slideUp 0.35s cubic-bezier(0.175,0.885,0.32,1.275) forwards" }}>
-      <div className="size-10 rounded-xl flex items-center justify-center text-xl" style={{ background: r.bg }}>{item.icon}</div>
-      <div>
-        <p className="text-[12px] font-black" style={{ color: TEXT }}>
-          {item.type === "vip_pass" ? "Fan Pass VIP activated" : "Purchase successful"}
-        </p>
-        <p className="text-[11px]" style={{ color: MUTED }}>{item.name}</p>
-      </div>
-      <div className="size-5 rounded-full bg-green-500 flex items-center justify-center text-[9px] text-white font-black">✓</div>
-      <style>{`@keyframes slideUp{from{transform:translateY(16px);opacity:0}to{transform:translateY(0);opacity:1}}`}</style>
-    </div>
-  );
-}
-
 // ─── UNIFORM shop item card ───────────────────────────────────────────────────
 // Fixed-height zones (badge row → icon stage → 1-line name → 2-line desc →
 // meta row → button) so every tile in the grid is pixel-identical in size.
@@ -299,8 +280,6 @@ export default function ShopTab({ statusXp = 0, initialCategory = "for_you" }: S
   );
   const [invRefreshKey,  setInvRefreshKey]  = useState(0);
   const [selectedItem,   setSelectedItem]   = useState<ShopItem | null>(null);
-  const [showToast,      setShowToast]      = useState(false);
-  const [toastItem,      setToastItem]      = useState<ShopItem | null>(null);
 
   const tier          = getTierFromXp(statusXp);
   const allowedRarity = TIER_MIN_RARITY[tier.id] ?? ["common"];
@@ -312,8 +291,11 @@ export default function ShopTab({ statusXp = 0, initialCategory = "for_you" }: S
     if (!selectedItem) return;
     const result = await purchase(selectedItem.id, "coins");
     if (!result) return;
-    setToastItem(result.item);
-    setShowToast(true);
+    showAppToast(
+      `${result.item.type === "vip_pass" ? "Fan Pass VIP activated" : "Purchase successful"}: ${result.item.name}`,
+      "success",
+      result.item.icon,
+    );
     setSelectedItem(null);
     setInvRefreshKey((key) => key + 1);
   }, [selectedItem, purchase]);
@@ -512,7 +494,6 @@ export default function ShopTab({ statusXp = 0, initialCategory = "for_you" }: S
       {selectedItem && (
         <ConfirmModal item={selectedItem} userCoins={coins} isPurchasing={isPurchasing === selectedItem.id} onConfirm={handleConfirm} onCancel={() => setSelectedItem(null)} />
       )}
-      {showToast && toastItem && <PurchaseToast item={toastItem} onDone={() => setShowToast(false)} />}
     </div>
   );
 }

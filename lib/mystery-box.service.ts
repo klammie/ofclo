@@ -77,6 +77,7 @@ async function getActiveCreators(userId: string): Promise<ActiveCreator[]> {
     .innerJoin(profiles, eq(profiles.id, creators.userId))
     .where(and(
       eq(creators.status, "active"),
+      eq(creators.isArchived, false),
       ne(creators.userId, userId),
     ));
 }

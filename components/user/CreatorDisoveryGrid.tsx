@@ -5,6 +5,9 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { emitStatusXpEarned } from "@/lib/status-xp.client";
+import { showAppToast } from "@/components/ui/app-toast";
+import { CreatorSubscriptionPlanDialog } from "@/components/subscriptions/CreatorSubscriptionPlanDialog";
+import { type CreatorSubscriptionPlan, getPlanPrice } from "@/lib/creator-subscription-pricing";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -206,32 +209,49 @@ function CreatorCard({ creator, currentUserId }: { creator: CreatorCardData; cur
   const [hovered, setHovered]         = useState(false);
   const [isSubscribing, setSubscribing] = useState(false);
   const [isSubscribed, setSubscribed]  = useState(creator.isSubscribed);
+  const [selectedSubscriptionPlan, setSelectedSubscriptionPlan] = useState<CreatorSubscriptionPlan>("yearly");
+  const [isSubscriptionDialogOpen, setIsSubscriptionDialogOpen] = useState(false);
+  const [pendingTier, setPendingTier] = useState<"standard" | "vip" | null>(null);
   const teaserPosts = creator.teaserContent?.length
     ? creator.teaserContent
     : getMockTeaserPosts(creator.id);
 
   const rarity = getRarity(creator.subscriberCount);
   const r      = RARITY[rarity];
+  const yearlyStandardPrice = getPlanPrice(creator.standardPrice, "yearly").monthlyPrice;
+  const yearlyVipPrice = getPlanPrice(creator.vipPrice, "yearly").monthlyPrice;
 
-  async function handleSubscribe(tier: "standard" | "vip") {
+  const handleSubscribe = useCallback((tier: "standard" | "vip") => {
+    setPendingTier(tier);
+    setIsSubscriptionDialogOpen(true);
+  }, []);
+
+  const handlePurchaseSubscription = useCallback(async () => {
+    if (!pendingTier) return;
     setSubscribing(true);
     try {
       const res = await fetch("/api/subscriptions/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ creatorId: creator.id, tier }),
+        body: JSON.stringify({
+          creatorId: creator.id,
+          tier: pendingTier,
+          plan: selectedSubscriptionPlan,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");
       emitStatusXpEarned(data.statusXpAwarded);
+      showAppToast("Successfully subscribed!", "success", "✨");
       setSubscribed(true);
+      setIsSubscriptionDialogOpen(false);
       router.refresh();
     } catch (e: any) {
-      alert(e.message);
+      showAppToast(e.message || "Failed to subscribe", "error");
     } finally {
       setSubscribing(false);
     }
-  }
+  }, [pendingTier, selectedSubscriptionPlan, creator.id, router]);
 
   return (
     <div
@@ -290,7 +310,7 @@ function CreatorCard({ creator, currentUserId }: { creator: CreatorCardData; cur
               <span>{creator.postCount}</span>
             </span>
             <span className="ml-auto text-[10px] font-black" style={{ color: r.color }}>
-              {creator.standardPrice === 0 ? "Free" : `${Math.round(creator.standardPrice)} coins/mo`}
+              {creator.standardPrice === 0 ? "Free" : `${Math.round(yearlyStandardPrice)} coins/mo`}
             </span>
           </div>
         </div>
@@ -379,13 +399,13 @@ function CreatorCard({ creator, currentUserId }: { creator: CreatorCardData; cur
                   color: r.color,
                   opacity: isSubscribing ? 0.6 : 1,
                 }}>
-                {isSubscribing ? "Subscribing…" : creator.standardPrice === 0 ? "Follow Free" : `Subscribe · ${Math.round(creator.standardPrice)} coins/mo`}
+                {isSubscribing ? "Subscribing…" : creator.standardPrice === 0 ? "Follow Free" : `Subscribe · ${Math.round(yearlyStandardPrice)} coins/mo`}
               </button>
               {creator.vipPrice > creator.standardPrice && (
                 <button onClick={() => handleSubscribe("vip")} disabled={isSubscribing}
                   className="w-full py-2 rounded-xl text-[12px] font-black"
                   style={{ background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.3)", color: "#fbbf24", opacity: isSubscribing ? 0.6 : 1 }}>
-                  ⭐ VIP · {Math.round(creator.vipPrice)} coins/mo
+                  ⭐ VIP · {Math.round(yearlyVipPrice)} coins/mo
                 </button>
               )}
             </>
@@ -398,6 +418,17 @@ function CreatorCard({ creator, currentUserId }: { creator: CreatorCardData; cur
         <div className="absolute inset-0 pointer-events-none z-20 transition-opacity duration-500"
           style={{ background: `linear-gradient(135deg, ${r.color}05 0%, transparent 50%, ${r.color}03 100%)` }} />
       )}
+
+      {/* Subscription plan dialog */}
+      <CreatorSubscriptionPlanDialog
+        open={isSubscriptionDialogOpen}
+        selectedPlan={selectedSubscriptionPlan}
+        basePrice={pendingTier === "vip" ? creator.vipPrice : creator.standardPrice}
+        isPurchasing={isSubscribing}
+        onSelectPlan={setSelectedSubscriptionPlan}
+        onPurchase={handlePurchaseSubscription}
+        onClose={() => setIsSubscriptionDialogOpen(false)}
+      />
     </div>
   );
 }

@@ -829,7 +829,7 @@ export default function LandingPage({ featuredCreators = [] }: LandingPageProps)
             <StatCard value={20000} suffix="+" label="Active Fans" color={P} />
             <StatCard value={400} suffix="+" label="Creators" color={V} />
             <StatCard value={18000} suffix="+" label="Subscriptions" color="#38bdf8" />
-            <StatCard value={800000} suffix="+" label="Coins Distributed" color="#fbbf24" />
+            <StatCard value={800000} suffix="+" label="Payed Out" color="#fbbf24" />
           </div>
         </AnimatedSection>
       </section>
@@ -1472,23 +1472,29 @@ export default function LandingPage({ featuredCreators = [] }: LandingPageProps)
       <footer className="border-t px-6 py-12" style={{ borderColor: BORDER }}>
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-7 sm:flex-row">
           <div className="flex items-center gap-2">
-            <Image src="/fanzluv-logo.png" alt="" width={80} height={59} className="h-auto w-11 shrink-0 object-contain sm:w-[52px] lg:w-16" />
+            <Image src="/fanzluv-logo.png" alt="" width={80} height={59} className="h-auto w-11 shrink-0 object-contain sm:w-13 lg:w-16" />
             <span className="text-[16px] font-bold tracking-tight" style={{ color: TEXT }}>
               Fanzluv
             </span>
           </div>
           <div className="flex flex-wrap justify-center gap-7">
-            {["Terms", "Privacy", "Content Policy", "Support", "Blog"].map((link) => (
-              <a
-                key={link}
-                href="#"
+            {[
+              { label: "Terms", href: "/terms" },
+              { label: "Privacy", href: "/privacy" },
+              { label: "Content Policy", href: "/content-policy" },
+              { label: "Support", href: "/support" },
+              { label: "Blog", href: "/blog" },
+            ].map(({ label, href }) => (
+              <Link
+                key={href}
+                href={href}
                 className="text-[12px] font-medium transition-all duration-200 hover:translate-y-px"
                 style={{ color: MUTED, textDecoration: "none" }}
                 onMouseEnter={(e) => { e.currentTarget.style.color = TEXT; }}
                 onMouseLeave={(e) => { e.currentTarget.style.color = MUTED; }}
               >
-                {link}
-              </a>
+                {label}
+              </Link>
             ))}
           </div>
           <p className="text-[11px]" style={{ color: "rgba(232,228,240,0.22)" }}>

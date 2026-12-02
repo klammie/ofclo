@@ -280,6 +280,10 @@ export default function LoginPage() {
     setError("");
     try {
       const result = await authClient.signIn.email({ email, password, callbackURL: "/dashboard" });
+      if (result.error) {
+        setError(result.error.message ?? "Invalid email or password.");
+        return;
+      }
       if ((result as any)?.twoFactorRedirect) {
         router.push("/two-factor");
       } else {
@@ -370,9 +374,9 @@ export default function LoginPage() {
           {/* Stats row */}
           <div className="animate-fade-in-left mt-10 flex gap-10" style={{ animationDelay: "0.5s" }}>
             {[
-              ["50k+", "Creators"],
-              ["2M+", "Fans"],
-              ["$10M+", "Paid Out"],
+              ["400+", "Creators"],
+              ["20K+", "Fans"],
+              ["$800K+", "Paid Out"],
             ].map(([num, label]) => (
               <div key={label}>
                 <p className="text-[24px] font-extrabold tracking-tight" style={{ color: TEXT }}>

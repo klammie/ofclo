@@ -1,0 +1,1 @@
+ALTER TABLE `agency_creators` ADD `archived_at` integer;

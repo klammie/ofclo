@@ -11,6 +11,7 @@ import {
   userPassRewardClaims,
   userLoginStreak,
 } from "@/db/schema";
+import { safeJsonParse } from "@/lib/utils/safe-json";
 import { eq, and, sql, inArray, isNull, isNotNull } from "drizzle-orm";
 import type {
   DailyTaskBundle,
@@ -114,8 +115,8 @@ export async function getDailyTasks(userId: string, seasonId: number, isVip: boo
     if (!assignment) throw new Error("Unable to create daily task assignment");
   }
 
-  const assignedIds: number[] = JSON.parse(assignment.assignedTaskIds);
-  const completionState: Record<string, string | null> = JSON.parse(assignment.completionState);
+  const assignedIds: number[] = safeJsonParse(assignment.assignedTaskIds, []) as number[];
+  const completionState: Record<string, string | null> = safeJsonParse(assignment.completionState, {}) as Record<string, string | null>;
 
   const taskRows = assignedIds.length > 0
     ? await db.query.seasonTasks.findMany({ where: inArray(seasonTasks.id, assignedIds) })
@@ -164,7 +165,7 @@ export async function completeTask(userId: string, seasonId: number, taskId: num
   });
   if (!assignment) throw new Error("NO_ASSIGNMENT");
 
-  const assignedIds: number[] = JSON.parse(assignment.assignedTaskIds);
+  const assignedIds: number[] = safeJsonParse(assignment.assignedTaskIds, []) as number[];
   if (!assignedIds.includes(taskId)) throw new Error("TASK_NOT_ASSIGNED");
 
   const task = await db.query.seasonTasks.findFirst({
@@ -180,7 +181,7 @@ export async function completeTask(userId: string, seasonId: number, taskId: num
     if (!progress.isVip) throw new Error("VIP_ONLY");
   }
 
-  const completionState: Record<string, string | null> = JSON.parse(assignment.completionState);
+  const completionState: Record<string, string | null> = safeJsonParse(assignment.completionState, {}) as Record<string, string | null>;
   if (completionState[String(taskId)]) throw new Error("ALREADY_COMPLETED");
 
   completionState[String(taskId)] = new Date().toISOString();

@@ -25,7 +25,7 @@ interface Stats {
   [key: string]: any;
 }
 
-export function CreatorManagementTabs({ creator, stats, agencyId }: { creator: Creator; stats: Stats; agencyId: string }) {
+export function CreatorManagementTabs({ creator, stats }: { creator: Creator; stats: Stats }) {
   const [activeTab, setActiveTab] = useState<TabType>("overview");
 
   const tabs: Array<{ id: TabType; label: string; icon: string }> = [
@@ -70,7 +70,7 @@ export function CreatorManagementTabs({ creator, stats, agencyId }: { creator: C
         {activeTab === "messages" && <MessagesTab creatorUserId={creator.userId} />}
         {activeTab === "subscribers" && <SubscribersTab creatorId={creator.id} />}
         {activeTab === "analytics" && <AnalyticsTab creatorId={creator.id} stats={stats} />}
-        {activeTab === "settings" && <SettingsTab creator={creator} agencyId={agencyId} />}
+        {activeTab === "settings" && <SettingsTab creator={creator} />}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@
 import { requireRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { agencies, agencyCreators, creators, user, profiles } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { CreatorManagementTabs } from "@/components/agency/CreatorManagementTabs";
 import { CreatorAvatarEditor } from "@/components/agency/creators/CreatorAvatarEditor";
@@ -35,7 +35,8 @@ export default async function ManageCreatorPage({
     .where(
       and(
         eq(agencyCreators.agencyId, agency.id),
-        eq(agencyCreators.creatorId, creatorId)
+        eq(agencyCreators.creatorId, creatorId),
+        isNull(agencyCreators.archivedAt),
       )
     )
     .limit(1);
@@ -136,7 +137,6 @@ export default async function ManageCreatorPage({
         <CreatorManagementTabs
           creator={creatorWithTypes}
           stats={stats}
-          agencyId={agency.id}
         />
       </div>
     </div>

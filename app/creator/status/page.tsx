@@ -1,6 +1,6 @@
-"use client";
-
 import { creators, profiles } from "@/db/schema";
+import { getMyCreatorAccount } from "@/actions/creator-actions";
+import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -24,6 +24,8 @@ import Link from "next/link";
 import { InferSelectModel } from "drizzle-orm";
 import type { creatorStatusEnum } from "@/db/schema";
 
+export const dynamic = "force-dynamic";
+
 type CreatorStatus = typeof creatorStatusEnum.enumValues[number];
 
 type Profile = InferSelectModel<typeof profiles>;
@@ -39,7 +41,23 @@ interface CreatorStatusProps {
   creatorAccount: CreatorAccount;
 }
 
-export default function CreatorStatus({ profile, creatorAccount }: CreatorStatusProps) {
+export default async function CreatorStatusPage() {
+  const result = await getMyCreatorAccount();
+
+  if (!result.success || !result.data) {
+    if (result.error === "Unauthorized") redirect("/login");
+    if (result.error === "Profile not found") redirect("/profile/setup");
+    throw new Error(result.error ?? "Failed to load creator account");
+  }
+
+  const { profile, creator } = result.data;
+  if (!profile) redirect("/profile/setup");
+  if (!creator) redirect("/creator/apply");
+
+  return <CreatorStatusView profile={profile} creatorAccount={creator} />;
+}
+
+function CreatorStatusView({ profile, creatorAccount }: CreatorStatusProps) {
   const getStatusConfig = () => {
     switch (creatorAccount.status) {
       case "pending":

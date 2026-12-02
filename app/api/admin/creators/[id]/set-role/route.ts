@@ -25,14 +25,19 @@ export async function POST(
   // Use BetterAuth's admin plugin API to set the role.
   // This updates the `role` field on the `user` table and
   // invalidates any existing sessions for that user.
-  await auth.api.setRole({
-    body: {
-      userId: id,
-      role,
-    },
-    // Pass the current admin's headers so BetterAuth can authorize the action
-    headers: req.headers,
-  });
-
-  return NextResponse.json({ success: true });
+  try {
+    const result = await auth.api.setRole({
+      body: {
+        userId: id,
+        role,
+      },
+      headers: req.headers,
+    });
+    if (!result || ("success" in result && result.success === false)) {
+      return NextResponse.json({ error: "Failed to set role" }, { status: 400 });
+    }
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to set role" }, { status: 500 });
+  }
 }

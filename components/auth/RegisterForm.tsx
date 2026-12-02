@@ -19,28 +19,23 @@ export function RegisterForm() {
     setError(null);
     setLoading(true);
 
-    // BetterAuth sign-up — role is set server-side after registration
-    // by a Server Action or API route (not passed directly to signUp)
-    const { data, error } = await signUp.email({
-      name,
-      email,
-      password,
-      callbackURL: "/onboarding",  // redirect after signup
+    // Use our custom signup API that requires email verification
+    const response = await fetch("/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, password }),
     });
 
-    if (error) {
-      setError(error.message ?? "Registration failed");
+    const data = await response.json();
+
+    if (!response.ok) {
+      setError(data.error ?? "Registration failed");
       setLoading(false);
       return;
     }
 
-    // After signup, call our API to set the chosen role
-    // (role can't be passed directly via signUp for security)
-    if (role === "creator") {
-      await fetch("/api/onboarding/set-creator-role", { method: "POST" });
-    }
-
-    router.push("/onboarding");
+    // Redirect to email verification page
+    router.push(`/verify-email?sent=true&email=${encodeURIComponent(email.trim())}`);
   }
 
   return (

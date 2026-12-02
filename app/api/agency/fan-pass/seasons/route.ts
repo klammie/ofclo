@@ -3,11 +3,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { fanPassSeasons, passRewardTrack, seasonTasks } from "@/db/schema";
+import { agencies, fanPassSeasons, passRewardTrack, seasonTasks } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
 async function getAgencyId(userId: string): Promise<string> {
-  return userId;
+  const [agency] = await db
+    .select({ id: agencies.id })
+    .from(agencies)
+    .where(eq(agencies.userId, userId))
+    .limit(1);
+  if (!agency) throw new Error("Agency not found");
+  return agency.id;
 }
 
 function parseSeasonDate(value: string, endOfDay = false): Date {

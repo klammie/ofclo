@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { toast } from "react-hot-toast";
+import { showAppToast } from "@/components/ui/app-toast";
 import type { PassLevel, InitialPassData, DashboardUser, Quest } from "@/lib/types";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
@@ -158,14 +158,14 @@ export default function OverviewTab({
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "Failed to purchase VIP Pass");
+        showAppToast(data.error || "Failed to purchase VIP Pass", "error");
         return;
       }
-      toast.success("VIP Pass purchased successfully!");
+      showAppToast("VIP Pass purchased successfully!");
       // Refresh the user data to show VIP status
       onRefresh();
     } catch (err) {
-      toast.error("An error occurred while purchasing VIP Pass");
+      showAppToast("An error occurred while purchasing VIP Pass", "error");
     } finally {
       setIsPurchasing(false);
     }

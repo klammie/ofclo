@@ -7,7 +7,7 @@ import {
   user, creators, agencies, messages,  subscriptions, agencyCreators, notifications,  posts, tips,
   transactions, profiles,
 } from "@/db/schema";
-import { eq, desc, count, sum, and, gte, sql, inArray } from "drizzle-orm";
+import { eq, desc, count, sum, and, gte, sql, inArray, isNull } from "drizzle-orm";
 import type {
   AgencyCreatorRow, StatItem, AgencyCommissionRow,
 } from "@/lib/types";
@@ -427,6 +427,7 @@ const agencyCreatorsData = await db.all<{
   LEFT JOIN ${profiles} p ON u.id = p.id
   LEFT JOIN ${subscriptions} s ON c.id = s.creator_id
   WHERE ac.agency_id = ${agency.id}
+    AND ac.archived_at IS NULL
   GROUP BY c.id, c.user_id, u.name, p.username, u.email, p.avatar_url, c.is_verified, 
            c.subscriber_count, c.post_count, c.standard_price, c.vip_price
   ORDER BY c.subscriber_count DESC
@@ -438,16 +439,57 @@ const agencyCreatorsData = await db.all<{
     total_subscribers: number;
     total_revenue: string;
     total_posts: number;
+    highest_monthly_revenue: string;
+    avg_monthly_revenue: string;
+    total_users: number;
+    conversion_rate: string;
   }>(sql`
     SELECT 
       COUNT(DISTINCT c.id) as total_creators,
       COUNT(DISTINCT CASE WHEN s.status = 'active' THEN s.id END) as total_subscribers,
       COALESCE(SUM(s.price_at_subscription), 0) as total_revenue,
-      COALESCE(SUM(c.post_count), 0) as total_posts
+      COALESCE(SUM(c.post_count), 0) as total_posts,
+      -- Highest monthly revenue from subscriptions
+      COALESCE((
+        SELECT MAX(monthly_rev)
+        FROM (
+          SELECT SUM(s.price_at_subscription) as monthly_rev
+          FROM ${subscriptions} s
+          JOIN ${creators} c2 ON s.creator_id = c2.id
+          JOIN ${agencyCreators} ac2 ON c2.id = ac2.creator_id
+          WHERE ac2.agency_id = ${agency.id}
+            AND ac2.archived_at IS NULL
+            AND s.status = 'active'
+          GROUP BY strftime('%Y-%m', s.current_period_start / 1000, 'unixepoch')
+        )
+      ), 0) as highest_monthly_revenue,
+      -- Average monthly revenue from subscriptions
+      COALESCE((
+        SELECT AVG(monthly_rev)
+        FROM (
+          SELECT SUM(s.price_at_subscription) as monthly_rev
+          FROM ${subscriptions} s
+          JOIN ${creators} c2 ON s.creator_id = c2.id
+          JOIN ${agencyCreators} ac2 ON c2.id = ac2.creator_id
+          WHERE ac2.agency_id = ${agency.id}
+            AND ac2.archived_at IS NULL
+            AND s.status = 'active'
+          GROUP BY strftime('%Y-%m', s.current_period_start / 1000, 'unixepoch')
+        )
+      ), 0) as avg_monthly_revenue,
+      -- Total unique users in the system
+      (SELECT COUNT(*) FROM ${user}) as total_users,
+      -- Conversion rate: (unique subscribers / total users) * 100
+      CASE 
+        WHEN (SELECT COUNT(*) FROM ${user}) > 0 
+        THEN ROUND((COUNT(DISTINCT s.user_id) * 100.0 / (SELECT COUNT(*) FROM ${user})), 2)
+        ELSE 0 
+      END as conversion_rate
     FROM ${agencyCreators} ac
     JOIN ${creators} c ON ac.creator_id = c.id
     LEFT JOIN ${subscriptions} s ON c.id = s.creator_id
     WHERE ac.agency_id = ${agency.id}
+      AND ac.archived_at IS NULL
   `);
 
   const stats = statsResult[0];
@@ -591,7 +633,10 @@ export async function getAgencyNotifications(
     .innerJoin(creators, eq(creators.id,    agencyCreators.creatorId))
     .innerJoin(user,     eq(user.id,         creators.userId))
     .leftJoin(profiles,  eq(profiles.id,     creators.userId))
-    .where(eq(agencyCreators.agencyId, agencyId));
+    .where(and(
+      eq(agencyCreators.agencyId, agencyId),
+      isNull(agencyCreators.archivedAt),
+    ));
 
   if (managedCreators.length === 0) {
     return { notifications: [], unreadCount: 0 };

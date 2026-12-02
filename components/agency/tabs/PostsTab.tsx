@@ -148,6 +148,12 @@ function PostCard({ post, onDelete }: { post: any; onDelete: (id: string) => voi
             <span className="text-[10px]">🔒</span>
           </div>
         )}
+        {post.mediaCount > 1 && (
+          <div className="absolute bottom-2.5 right-2.5 rounded-full px-2 py-1 text-[10px] font-black text-white"
+            style={{ background: "rgba(0,0,0,0.65)" }}>
+            ▧ {post.mediaCount}
+          </div>
+        )}
       </div>
 
       <div className="p-3">

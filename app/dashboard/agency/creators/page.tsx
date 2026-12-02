@@ -2,7 +2,7 @@
 import { requireRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { agencies, agencyCreators, creators, user, profiles } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { AgencyCreatorsClient } from "@/components/agency/creators/AgencyCreatorsClient";
 
@@ -19,27 +19,39 @@ export default async function AgencyCreatorsPage() {
 
   // Pull every creator managed by this agency, with the same fields used
   // elsewhere (profile, subscriber/post counts, pricing).
-  const rows = await db
+  const creatorSelection = {
+    creatorId:        creators.id,
+    userId:           creators.userId,
+    name:             user.name,
+    username:         profiles.username,
+    avatarUrl:        profiles.avatarUrl,
+    googleImage:      user.image,
+    isVerified:       creators.isVerified,
+    subscriberCount:  creators.subscriberCount,
+    postCount:        creators.postCount,
+    standardPrice:   creators.standardPrice,
+    vipPrice:         creators.vipPrice,
+  };
+  const [rows, archivedRows] = await Promise.all([
+    db
     .select({
-      creatorId:        creators.id,
-      userId:           creators.userId,
-      name:             user.name,
-      username:         profiles.username,
-      avatarUrl:        profiles.avatarUrl,
-      googleImage:      user.image,
-      isVerified:       creators.isVerified,
-      subscriberCount:  creators.subscriberCount,
-      postCount:        creators.postCount,
-      standardPrice:    creators.standardPrice,
-      vipPrice:         creators.vipPrice,
+      ...creatorSelection,
     })
     .from(agencyCreators)
     .innerJoin(creators, eq(creators.id, agencyCreators.creatorId))
     .innerJoin(user,     eq(user.id,     creators.userId))
     .leftJoin(profiles,  eq(profiles.id, creators.userId))
-    .where(eq(agencyCreators.agencyId, agency.id));
+    .where(and(eq(agencyCreators.agencyId, agency.id), isNull(agencyCreators.archivedAt))),
+    db
+      .select(creatorSelection)
+      .from(agencyCreators)
+      .innerJoin(creators, eq(creators.id, agencyCreators.creatorId))
+      .innerJoin(user, eq(user.id, creators.userId))
+      .leftJoin(profiles, eq(profiles.id, creators.userId))
+      .where(and(eq(agencyCreators.agencyId, agency.id), isNotNull(agencyCreators.archivedAt))),
+  ]);
 
-  const creatorsList = rows.map((r) => ({
+  const toCreatorListItem = (r: typeof rows[number]) => ({
     creatorId:       r.creatorId,
     userId:          r.userId,
     name:            r.name,
@@ -50,7 +62,12 @@ export default async function AgencyCreatorsPage() {
     postCount:       r.postCount ?? 0,
     standardPrice:   r.standardPrice != null ? Number(r.standardPrice) : null,
     vipPrice:        r.vipPrice != null ? Math.round(Number(r.vipPrice) * 100) : null,
-  }));
+  });
 
-  return <AgencyCreatorsClient initialCreators={creatorsList} />;
+  return (
+    <AgencyCreatorsClient
+      initialCreators={rows.map(toCreatorListItem)}
+      initialArchivedCreators={archivedRows.map(toCreatorListItem)}
+    />
+  );
 }

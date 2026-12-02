@@ -23,6 +23,9 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    if (!["posts", "covers", "avatars"].includes(container)) {
+      return NextResponse.json({ error: "Invalid upload container" }, { status: 400 });
+    }
 
     // Generate unique blob name
     const blobName = generateBlobName(session.user.id, fileName);

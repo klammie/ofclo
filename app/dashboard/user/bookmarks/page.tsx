@@ -23,9 +23,7 @@ export default async function BookmarksPage() {
     >
       {/* ── Header — shared pattern ── */}
       <div className="flex flex-col gap-2.5">
-        <p className="text-[11px] font-bold uppercase tracking-[0.22em]" style={{ color: V }}>
-          Saved Collection
-        </p>
+        
         <div className="flex items-center gap-3 flex-wrap">
           <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em]" style={{ color: TEXT }}>
             My{" "}

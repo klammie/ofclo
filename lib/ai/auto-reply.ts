@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { aiSettings, conversations, creators, messages } from "@/db/schema";
 import { getConversationHistory, recordPpvOffer } from "@/lib/queries/ai";
 import { checkAiRateLimits } from "@/lib/rate-limit";
+import { safeJsonParse } from "@/lib/utils/safe-json";
 
 const MODEL = "openai/gpt-oss-120b";
 const MAX_TOKENS = 300;

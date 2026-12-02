@@ -1,11 +1,13 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
-    domains: ["lh3.googleusercontent.com"],
-     remotePatterns: [
-      // ... existing patterns ...
-      
-      // Add this:
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'lh3.googleusercontent.com',
+        port: '',
+        pathname: '/**',
+      },
       {
         protocol: 'https',
         hostname: 'fanzluvstorage.blob.core.windows.net',
@@ -17,11 +19,6 @@ const nextConfig = {
   experimental: {
     serverActions: {
       bodySizeLimit: '50mb', // Allow larger uploads for videos
-    },
-  },
-  api: {
-    bodyParser: {
-      sizeLimit: '50mb',
     },
   },
 };

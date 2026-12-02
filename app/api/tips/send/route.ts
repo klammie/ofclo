@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     const [creator] = await db
       .select({ id: creators.id, userId: creators.userId })
       .from(creators)
-      .where(eq(creators.id, creatorId))
+      .where(and(eq(creators.id, creatorId), eq(creators.isArchived, false)))
       .limit(1);
     if (!creator) return NextResponse.json({ error: "Creator not found" }, { status: 404 });
     if (creator.userId === session.user.id) {

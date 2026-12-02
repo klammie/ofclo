@@ -167,6 +167,7 @@ export const agencyCreators = pgTable("agency_creators", {
   agencyId:    uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
   creatorId:   uuid("creator_id").notNull().references(() => creators.id, { onDelete: "cascade" }),
   addedAt:     timestamp("added_at").notNull().defaultNow(),
+  archivedAt:  timestamp("archived_at"),
   permissions: text("permissions").notNull().default("full"), // 'full', 'view_only', 'limited'
 }, t => ({
   agencyIdx:   index("agency_creators_agency_idx").on(t.agencyId),
@@ -189,6 +190,7 @@ export const creators = pgTable("creators", {
   vipPrice:        decimal("vip_price",       { precision: 10, scale: 2 }).notNull().default("24.99"),
   rarity:          creatorRarityEnum("rarity").notNull().default("common"),
   isVerified:      boolean("is_verified").notNull().default(false),
+  isArchived:      boolean("is_archived").notNull().default(false),
   status:          creatorStatusEnum("status").notNull().default("pending"),
   totalEarnings:   decimal("total_earnings",  { precision: 12, scale: 2 }).notNull().default("0.00"),
   pendingPayout:   decimal("pending_payout",  { precision: 12, scale: 2 }).notNull().default("0.00"),

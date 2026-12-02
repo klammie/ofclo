@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { getActiveSeason, getRewardWindow, claimReward } from "@/lib/fan-pass.service";
+import { assertRole } from "@/lib/auth/guard";
 
 export async function GET(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -47,11 +48,8 @@ export async function POST(req: NextRequest) {
 // Protect this route — call from a cron job or admin panel only
 
 export async function POST_XP_RESET(req: NextRequest) {
-  // Verify admin or internal cron secret
-  const authHeader = req.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const { error } = await assertRole(req, "admin");
+  if (error) return error;
 
   const { seasonId } = await req.json().catch(() => ({}));
   if (!seasonId) return NextResponse.json({ error: "seasonId required" }, { status: 400 });

@@ -1,13 +1,15 @@
 // components/profile/CreatorProfileDashboard.tsx
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "react-hot-toast";
+import { showAppToast } from "@/components/ui/app-toast";
 import { ProfilePost } from "./ProfilePost";
 import Image from "next/image";
 import { emitStatusXpEarned } from "@/lib/status-xp.client";
 import { TipModal } from "@/components/tips/TipModal";
+import { CreatorSubscriptionPlanDialog } from "@/components/subscriptions/CreatorSubscriptionPlanDialog";
+import { type CreatorSubscriptionPlan, getPlanPrice } from "@/lib/creator-subscription-pricing";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
@@ -197,32 +199,55 @@ export function CreatorProfileDashboard({
   const [selectedMediaPost, setSelectedMediaPost] = useState<any>(null);
   const [isSubscribing,     setSubscribing]       = useState(false);
   const [isTipModalOpen,    setTipModalOpen]       = useState(false);
+  const [selectedSubscriptionPlan, setSelectedSubscriptionPlan] = useState<CreatorSubscriptionPlan>("yearly");
+  const [isSubscriptionDialogOpen, setIsSubscriptionDialogOpen] = useState(false);
+  const [pendingTier, setPendingTier] = useState<"standard" | "vip" | null>(null);
 
   const rarity     = getRarity(profile.subscriberCount);
   const r          = RARITY[rarity];
   const joinedDate = new Date(profile.joinedAt).toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const mediaCount = profile.mediaCount ?? posts.filter((p) => p.mediaType === "image" || p.mediaType === "video").length;
   const totalLikes = profile.likeCount  ?? posts.reduce((sum, p) => sum + p.likeCount, 0);
+  const yearlyPrice = getPlanPrice(profile.standardPrice ?? 0, "yearly").monthlyPrice;
+  const yearlyTotal = Math.round(yearlyPrice * 12);
 
-  async function handleSubscribe(tier: "standard" | "vip") {
+  const handleSubscribe = useCallback((tier: "standard" | "vip") => {
     if (!currentUserId) { router.push("/login"); return; }
+    setPendingTier(tier);
+    setIsSubscriptionDialogOpen(true);
+  }, [currentUserId, router]);
+
+  const handlePurchaseSubscription = useCallback(async () => {
+    if (!pendingTier || !currentUserId) return;
     setSubscribing(true);
     try {
-      const res  = await fetch("/api/subscriptions/subscribe", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body:   JSON.stringify({ creatorId: profile.creatorId, tier }),
+      const res = await fetch("/api/subscriptions/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          creatorId: profile.creatorId,
+          tier: pendingTier,
+          plan: selectedSubscriptionPlan,
+        }),
       });
       const data = await res.json();
-      if (!res.ok) { alert(data.error ?? "Failed to subscribe."); return; }
+      if (!res.ok) throw new Error(data.error ?? "Failed to subscribe.");
       emitStatusXpEarned(data.statusXpAwarded);
+      showAppToast("Successfully subscribed!", "success", "✨");
+      setIsSubscriptionDialogOpen(false);
       router.refresh();
-    } catch { alert("Failed to subscribe. Please try again."); }
-    finally   { setSubscribing(false); }
-  }
+    } catch (error) {
+      showAppToast(error instanceof Error ? error.message : "Failed to subscribe.", "error");
+    } finally {
+      setSubscribing(false);
+    }
+  }, [pendingTier, currentUserId, profile.creatorId, selectedSubscriptionPlan, router]);
 
   function handleTipSuccess(result: { statusXpAwarded?: number; tip?: { amountCoins: number } }) {
     emitStatusXpEarned(result.statusXpAwarded ?? 0);
-    toast.success(`Sent ${result.tip?.amountCoins.toLocaleString() ?? "a"} coins to ${profile.name}.`);
+    showAppToast(
+      `Sent ${result.tip?.amountCoins.toLocaleString() ?? "a"} coins to ${profile.name}.`,
+    );
     router.refresh();
   }
 
@@ -312,7 +337,7 @@ export function CreatorProfileDashboard({
               <button onClick={() => handleSubscribe("standard")} disabled={isSubscribing}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-black text-white transition-all hover:opacity-90"
                 style={{ background: GRAD, boxShadow: "0 4px 14px rgba(124,58,237,0.35)", opacity: isSubscribing ? 0.7 : 1 }}>
-                {isSubscribing ? "Processing…" : `Subscribe · ${Math.round(profile.standardPrice)} coins/mo`}
+                {isSubscribing ? "Processing…" : `Subscribe · ${Math.round(yearlyPrice)} coins/mo`}
               </button>
             ) : null}
           </div>
@@ -468,6 +493,17 @@ export function CreatorProfileDashboard({
           onSuccess={handleTipSuccess}
         />
       )}
+
+      {/* Subscription plan dialog */}
+      <CreatorSubscriptionPlanDialog
+        open={isSubscriptionDialogOpen}
+        selectedPlan={selectedSubscriptionPlan}
+        basePrice={pendingTier === "vip" ? (profile.vipPrice ?? profile.standardPrice ?? 0) : (profile.standardPrice ?? 0)}
+        isPurchasing={isSubscribing}
+        onSelectPlan={setSelectedSubscriptionPlan}
+        onPurchase={handlePurchaseSubscription}
+        onClose={() => setIsSubscriptionDialogOpen(false)}
+      />
 
     </div>
   );

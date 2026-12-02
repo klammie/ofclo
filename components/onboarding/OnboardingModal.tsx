@@ -312,8 +312,8 @@ export function OnboardingModal({ onComplete }: OnboardingModalProps) {
   }, [isFirst]);
 
   const handleSkip = useCallback(() => {
-    finishOnboarding();
-  }, [finishOnboarding]);
+    finishOnboarding(() => router.push("/dashboard/user/feed"));
+  }, [finishOnboarding, router]);
 
   // Keyboard navigation
   useEffect(() => {

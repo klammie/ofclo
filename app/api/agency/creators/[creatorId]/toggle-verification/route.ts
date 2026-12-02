@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { creators, agencies, agencyCreators } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 
 export async function POST(
   req: NextRequest,
@@ -32,7 +32,8 @@ export async function POST(
       .where(
         and(
           eq(agencyCreators.agencyId, agency.id),
-          eq(agencyCreators.creatorId, creatorId)
+          eq(agencyCreators.creatorId, creatorId),
+          isNull(agencyCreators.archivedAt),
         )
       )
       .limit(1);

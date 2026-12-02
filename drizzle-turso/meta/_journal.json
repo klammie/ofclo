@@ -50,6 +50,20 @@
       "when": 1794238484681,
       "tag": "0006_clean_skreet",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796230011618,
+      "tag": "0007_archive_agency_creators",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796230351073,
+      "tag": "0008_hide_archived_creators",
+      "breakpoints": true
     }
   ]
 }

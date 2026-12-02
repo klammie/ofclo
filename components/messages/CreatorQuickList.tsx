@@ -65,10 +65,10 @@ function placeholderGrad(id: string) {
 }
 
 interface Subscription {
-  creatorUserId: string;
-  creatorName:   string;
-  avatarUrl?:    string | null;
-  username?:     string | null;
+  creatorUserId:    string;
+  creatorName:      string;
+  creatorAvatarUrl?: string | null;
+  creatorUsername?:  string | null;
 }
 interface Conversation {
   conversationId?:     string;
@@ -132,8 +132,8 @@ export default function CreatorQuickList({
       ...subscriptions.map((s) => ({
         userId:    s.creatorUserId,
         name:      s.creatorName,
-        avatarUrl: s.avatarUrl ?? null,
-        username:  s.username  ?? null,
+        avatarUrl: s.creatorAvatarUrl ?? null,
+        username:  s.creatorUsername  ?? null,
         suggested: false,
       })),
       ...filteredSuggested.map((c) => ({
@@ -246,13 +246,13 @@ export default function CreatorQuickList({
                     <div
                       className="size-10 rounded-full overflow-hidden flex items-center justify-center font-bold text-white text-[13px]"
                       style={{
-                        background: sub.avatarUrl ? "transparent" : placeholderGrad(sub.creatorUserId),
+                        background: sub.creatorAvatarUrl ? "transparent" : placeholderGrad(sub.creatorUserId),
                         border: `2px solid ${unread > 0 ? P : "rgba(124,58,237,0.25)"}`,
                         boxShadow: unread > 0 ? `0 0 10px rgba(239,57,118,0.28)` : "none",
                       }}
                     >
-                      {sub.avatarUrl ? (
-                        <Image src={sub.avatarUrl} alt={sub.creatorName} width={40} height={40} className="size-full object-cover" />
+                      {sub.creatorAvatarUrl ? (
+                        <Image src={sub.creatorAvatarUrl} alt={sub.creatorName} width={40} height={40} className="size-full object-cover" />
                       ) : (
                         sub.creatorName.charAt(0).toUpperCase()
                       )}
@@ -273,8 +273,8 @@ export default function CreatorQuickList({
                     >
                       {sub.creatorName}
                     </p>
-                    {sub.username && (
-                      <p className="text-[10px] truncate" style={{ color: MUTED }}>@{sub.username}</p>
+                    {sub.creatorUsername && (
+                      <p className="text-[10px] truncate" style={{ color: MUTED }}>@{sub.creatorUsername}</p>
                     )}
                   </div>
                   {unread > 0 && (

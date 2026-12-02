@@ -25,6 +25,6 @@ export async function sendEmail(
   return data;
 }
 
-export const SUPPORT_EMAIL = "support@yourdomain.com";
+export const SUPPORT_EMAIL = "support@fanzluv.club";
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 export const APP_NAME = "Fanzluv";

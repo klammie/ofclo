@@ -3,8 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { agencyCreators, agencies, creators } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { signImpersonationState } from "@/lib/auth/impersonation";
 
 export async function POST(req: NextRequest) {
   const { session, error } = await assertRole(req, "agency");
@@ -42,7 +43,8 @@ export async function POST(req: NextRequest) {
       .where(
         and(
           eq(agencyCreators.agencyId, agency.id),
-          eq(agencyCreators.creatorId, creator.id)
+          eq(agencyCreators.creatorId, creator.id),
+          isNull(agencyCreators.archivedAt),
         )
       )
       .limit(1);
@@ -56,14 +58,12 @@ export async function POST(req: NextRequest) {
 
     // Store original user ID in cookie for later restoration
     const cookieStore = await cookies();
-    cookieStore.set("original_user_id", session.user.id, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24, // 24 hours
+    const state = signImpersonationState({
+      originalUserId: session.user.id,
+      impersonatingUserId: creatorUserId,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
     });
-    
-    cookieStore.set("impersonating_user_id", creatorUserId, {
+    cookieStore.set("impersonation_state", state, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",

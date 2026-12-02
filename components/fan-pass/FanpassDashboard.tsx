@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "react-hot-toast";
+import { showAppToast } from "@/components/ui/app-toast";
 import { getLevelFromXp } from "@/lib/xp";
 import type { FanPassVipPlan } from "@/lib/fanpass-vip-pricing";
 
@@ -112,15 +112,15 @@ export default function FansPassDashboard({
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "Failed to purchase VIP Pass");
+        showAppToast(data.error || "Failed to purchase VIP Pass", "error");
         return;
       }
-      toast.success("VIP Pass purchased successfully!");
+      showAppToast("VIP Pass purchased successfully!");
       setIsVipPlanDialogOpen(false);
       // Refresh the page to show VIP status
       window.location.reload();
     } catch (err) {
-      toast.error("An error occurred while purchasing VIP Pass");
+      showAppToast("An error occurred while purchasing VIP Pass", "error");
     } finally {
       setIsPurchasingVip(false);
     }

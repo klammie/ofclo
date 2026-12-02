@@ -3,8 +3,10 @@
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { toast } from "react-hot-toast";
+import { showAppToast } from "@/components/ui/app-toast";
 import { emitStatusXpEarned } from "@/lib/status-xp.client";
+import { CreatorSubscriptionPlanDialog } from "@/components/subscriptions/CreatorSubscriptionPlanDialog";
+import { type CreatorSubscriptionPlan, getPlanPrice } from "@/lib/creator-subscription-pricing";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const P    = "#ef3976";
@@ -101,6 +103,7 @@ function CreatorRow({ creator, onSubscribe, isSubscribed, isSubscribing }: {
 }) {
   const router = useRouter();
   const r = RARITY[creator.rarity];
+  const yearlyPrice = getPlanPrice(creator.standardPrice, "yearly").monthlyPrice;
 
   return (
     <div className="flex items-center gap-3 py-3 border-b last:border-b-0"
@@ -154,7 +157,7 @@ function CreatorRow({ creator, onSubscribe, isSubscribed, isSubscribing }: {
         <p className="text-[10px] mt-0.5" style={{ color: "rgba(240,234,255,0.3)" }}>
           {creator.standardPrice === 0
             ? "Free page"
-            : `${creator.standardPrice} coins/mo`}
+            : `${Math.round(yearlyPrice)} coins/mo`}
         </p>
       </div>
 
@@ -224,26 +227,72 @@ export function SuggestedCreatorsSidebar({
   const [creators, setCreators]       = useState<SuggestedCreator[]>(initialCreators);
   const [subscribing, setSubscribing] = useState<string | null>(null);
   const [subscribed, setSubscribed]   = useState<Set<string>>(new Set());
+  const [selectedSubscriptionPlan, setSelectedSubscriptionPlan] = useState<CreatorSubscriptionPlan>("yearly");
+  const [isSubscriptionDialogOpen, setIsSubscriptionDialogOpen] = useState(false);
+  const [pendingCreator, setPendingCreator] = useState<SuggestedCreator | null>(null);
 
   const handleSubscribe = useCallback(async (creator: SuggestedCreator) => {
-    if (subscribing || !currentUserId) return;
-    setSubscribing(creator.id);
+    if (!currentUserId) {
+      router.push("/login");
+      return;
+    }
+    if (creator.standardPrice === 0) {
+      // Free page - subscribe directly without modal
+      if (subscribing) return;
+      setSubscribing(creator.id);
+      try {
+        const response = await fetch("/api/subscriptions/subscribe", {
+          method:  "POST",
+          headers: { "Content-Type": "application/json" },
+          body:    JSON.stringify({ creatorId: creator.id, tier: "standard" }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? "Subscription failed");
+        emitStatusXpEarned(data.statusXpAwarded);
+        setSubscribed((prev) => new Set([...prev, creator.id]));
+        showAppToast("Successfully followed!");
+      } catch (error) {
+        showAppToast(
+          error instanceof Error ? error.message : "Subscription failed",
+          "error",
+        );
+      }
+      finally { setSubscribing(null); }
+    } else {
+      // Paid page - show modal
+      setPendingCreator(creator);
+      setIsSubscriptionDialogOpen(true);
+    }
+  }, [subscribing, currentUserId, router]);
+
+  const handlePurchaseSubscription = useCallback(async () => {
+    if (!pendingCreator || !currentUserId) return;
+    setSubscribing(pendingCreator.id);
     try {
       const response = await fetch("/api/subscriptions/subscribe", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ creatorId: creator.id, tier: "standard" }),
+        body:    JSON.stringify({
+          creatorId: pendingCreator.id,
+          tier: "standard",
+          plan: selectedSubscriptionPlan,
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Subscription failed");
       emitStatusXpEarned(data.statusXpAwarded);
-      setSubscribed((prev) => new Set([...prev, creator.id]));
-      toast.success("Successfully subscribed!");
+      setSubscribed((prev) => new Set([...prev, pendingCreator.id]));
+      showAppToast("Successfully subscribed!");
+      setIsSubscriptionDialogOpen(false);
+      setPendingCreator(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Subscription failed");
+      showAppToast(
+        error instanceof Error ? error.message : "Subscription failed",
+        "error",
+      );
     }
     finally { setSubscribing(null); }
-  }, [subscribing, currentUserId]);
+  }, [pendingCreator, currentUserId, selectedSubscriptionPlan]);
 
   const handleRefresh = useCallback(async () => {
     try {
@@ -310,6 +359,22 @@ export function SuggestedCreatorsSidebar({
           Discover All Creators →
         </button>
       </div>
+
+      {/* Subscription plan dialog */}
+      {pendingCreator && (
+        <CreatorSubscriptionPlanDialog
+          open={isSubscriptionDialogOpen}
+          selectedPlan={selectedSubscriptionPlan}
+          basePrice={pendingCreator.standardPrice}
+          isPurchasing={subscribing === pendingCreator.id}
+          onSelectPlan={setSelectedSubscriptionPlan}
+          onPurchase={handlePurchaseSubscription}
+          onClose={() => {
+            setIsSubscriptionDialogOpen(false);
+            setPendingCreator(null);
+          }}
+        />
+      )}
     </div>
   );
 }

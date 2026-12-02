@@ -37,6 +37,7 @@ interface CarouselPost {
   description?:        string | null;
   caption?:            string | null;
   isLocked?:           boolean;
+  ppvPrice?:           number | string | null;
   mediaItems:          MediaItem[];   // all carousel slides
   likeCount:           number;
   commentCount:        number;
@@ -363,13 +364,13 @@ export function CarouselPostCard({
         <div className="px-4 pb-4">
           <p className="text-[13px] leading-relaxed" style={{ color: "rgba(240,234,255,0.8)" }}>
             <span className="font-black mr-1.5" style={{ color: TEXT }}>{post.creatorName}</span>
-            {post.isLocked
+            {post.isLocked && !post.ppvPrice
               ? <span style={{ color: MUTED }}>🔒 Subscribe to read…</span>
               : expanded || !isLong
                 ? caption
                 : `${caption.slice(0, 160)}…`
             }
-            {isLong && !post.isLocked && (
+            {isLong && (!post.isLocked || post.ppvPrice) && (
               <button onClick={() => setExpanded(!expanded)}
                 className="ml-1.5 font-bold text-[12px]"
                 style={{ color: MUTED, background: "none", border: "none", cursor: "pointer" }}>

@@ -6,10 +6,14 @@ import { db } from "@/db";
 import { user, profiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { ImpersonationBanner } from "@/components/agency/ImpersonationBanner";
+import { verifyImpersonationState } from "@/lib/auth/impersonation";
 
 export default async function AgencyLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
-  const impersonatingUserId = cookieStore.get("impersonating_user_id")?.value ?? null;
+  const impersonation = verifyImpersonationState(
+    cookieStore.get("impersonation_state")?.value,
+  );
+  const impersonatingUserId = impersonation?.impersonatingUserId ?? null;
 
   // Look up the impersonated creator's name for the banner
   let creatorName: string | undefined;

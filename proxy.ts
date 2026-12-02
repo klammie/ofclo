@@ -121,7 +121,7 @@ function getSessionFromCookie(req: NextRequest): { userId: string; role: string 
 // MAIN MIDDLEWARE
 // ══════════════════════════════════════════════════════════════════════════════
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // ─── Skip middleware for static files and Next.js internals ─────────────────
@@ -141,9 +141,9 @@ export async function middleware(request: NextRequest) {
     const session = getSessionFromCookie(request);
     if (session && (pathname === "/login" || pathname === "/register")) {
       const role = session.role;
-      const dashboardPath = role && role !== "unknown" 
-        ? `/dashboard/${role}`
-        : "/dashboard/user";
+      const dashboardPath = role === "user" || !role || role === "unknown"
+        ? "/dashboard/user/feed"
+        : `/dashboard/${role}`;
       
       return NextResponse.redirect(new URL(dashboardPath, request.url));
     }
@@ -209,7 +209,7 @@ export async function middleware(request: NextRequest) {
       "Content-Security-Policy",
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://telegram.org https://cdnjs.cloudflare.com",
+        "script-src 'self' 'unsafe-inline' https://telegram.org https://cdnjs.cloudflare.com",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https://*.blob.core.windows.net https:",
         "media-src 'self' blob: https://*.blob.core.windows.net",
@@ -222,21 +222,3 @@ export async function middleware(request: NextRequest) {
 
   return response;
 }
-
-// ══════════════════════════════════════════════════════════════════════════════
-// MIDDLEWARE CONFIGURATION
-// ══════════════════════════════════════════════════════════════════════════════
-
-export const config = {
-  matcher: [
-    /*
-     * Match all request paths except:
-     * 1. /api/auth/* (BetterAuth handles its own routes)
-     * 2. /_next/* (Next.js internals)
-     * 3. /_static/* (inside /public)
-     * 4. /_vercel/* (Vercel internals)
-     * 5. Static files (extensions: ico, png, jpg, etc.)
-     */
-    "/((?!_next/static|_next/image|_vercel|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|eot)$).*)",
-  ],
-};

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { posts, scheduledPosts, creators, agencies, agencyCreators } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 
 export async function DELETE(
   req: NextRequest,
@@ -44,7 +44,8 @@ export async function DELETE(
         .where(
           and(
             eq(agencyCreators.agencyId, agency.id),
-            eq(agencyCreators.creatorId, post.creatorId)
+            eq(agencyCreators.creatorId, post.creatorId),
+            isNull(agencyCreators.archivedAt),
           )
         )
         .limit(1);

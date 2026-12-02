@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { agencies, agencyCreators, creators } from "@/db/schema";
 
@@ -22,8 +22,24 @@ export async function linkCreatorToAgency(creatorId: string, agencyId: string): 
     .set({ agencyId, updatedAt: new Date() })
     .where(eq(creators.id, creatorId));
 
-  await db
-    .insert(agencyCreators)
-    .values({ agencyId, creatorId })
-    .onConflictDoNothing();
+  const existingMembership = await db
+    .select({ id: agencyCreators.id })
+    .from(agencyCreators)
+    .where(and(
+      eq(agencyCreators.agencyId, agencyId),
+      eq(agencyCreators.creatorId, creatorId),
+    ))
+    .limit(1);
+
+  if (existingMembership[0]) {
+    await db
+      .update(agencyCreators)
+      .set({ archivedAt: null })
+      .where(and(
+        eq(agencyCreators.agencyId, agencyId),
+        eq(agencyCreators.creatorId, creatorId),
+      ));
+  } else {
+    await db.insert(agencyCreators).values({ agencyId, creatorId });
+  }
 }

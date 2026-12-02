@@ -23,18 +23,22 @@ export async function POST(req: NextRequest) {
     if (!application) {
       return NextResponse.json({ error: "Application not found" }, { status: 404 });
     }
+    const defaultAgencyId = await getDefaultAgencyId();
+    const [reviewingAgency] = await db
+      .select({ id: agencies.id })
+      .from(agencies)
+      .where(eq(agencies.userId, session.user.id))
+      .limit(1);
+    if (!reviewingAgency || reviewingAgency.id !== defaultAgencyId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     if (!["submitted", "under_review", "more_info_required"].includes(application.status)) {
       return NextResponse.json({ error: "Application already reviewed" }, { status: 400 });
     }
 
     if (action === "approve") {
-      const agencyId = await getDefaultAgencyId();
-      const [reviewingAgency] = await db
-        .select({ id: agencies.id })
-        .from(agencies)
-        .where(eq(agencies.userId, session.user.id))
-        .limit(1);
+      const agencyId = defaultAgencyId;
 
       // Create creator account
       const [newCreator] = await db

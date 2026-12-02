@@ -3,8 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { user, profiles, creators, posts } from "@/db/schema";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { user, profiles, creators, posts, postMedia } from "@/db/schema";
+import { and, desc, eq, sql, inArray, asc, isNull, or } from "drizzle-orm";
 import { CreatorProfilePublic } from "@/components/profile/CreatorProfilePublic";
 
 interface ProfilePageProps {
@@ -48,7 +48,10 @@ export default async function UserProfilePage({ params }: ProfilePageProps) {
     .from(profiles)
     .innerJoin(user, eq(profiles.id, user.id))
     .leftJoin(creators, eq(user.id, creators.userId))
-    .where(eq(profiles.username, username))
+    .where(and(
+      eq(profiles.username, username),
+      or(isNull(creators.id), eq(creators.isArchived, false)),
+    ))
     .limit(1);
 
   if (!profile) {
@@ -86,6 +89,25 @@ export default async function UserProfilePage({ params }: ProfilePageProps) {
         .limit(10)
     : [];
 
+  const postMediaRows = postsData.length > 0
+    ? await db.select({
+        postId: postMedia.postId,
+        sortOrder: postMedia.sortOrder,
+        mediaType: postMedia.mediaType,
+        mediaUrl: postMedia.mediaUrl,
+        thumbnailUrl: postMedia.thumbnailUrl,
+        duration: postMedia.duration,
+      }).from(postMedia)
+        .where(inArray(postMedia.postId, postsData.map((post) => post.id)))
+        .orderBy(asc(postMedia.sortOrder))
+    : [];
+  const mediaByPost = new Map<string, typeof postMediaRows>();
+  for (const media of postMediaRows) {
+    const items = mediaByPost.get(media.postId) ?? [];
+    items.push(media);
+    mediaByPost.set(media.postId, items);
+  }
+
   const formattedPosts = postsData.map((post) => ({
     id: post.id,
     creatorId: post.creatorId,
@@ -94,6 +116,7 @@ export default async function UserProfilePage({ params }: ProfilePageProps) {
     mediaType: post.mediaType as "image" | "video",
     mediaUrl: post.mediaUrl,
     thumbnailUrl: post.thumbnailUrl,
+    mediaItems: post.isLocked ? [] : (mediaByPost.get(post.id) ?? []),
     isLocked: post.isLocked,
     ppvPrice: post.ppvPrice ? Number(post.ppvPrice) : null,
     status: post.status,
@@ -122,7 +145,11 @@ export async function generateMetadata({ params }: ProfilePageProps) {
     .select({ name: user.name, bio: profiles.bio })
     .from(profiles)
     .innerJoin(user, eq(profiles.id, user.id))
-    .where(eq(profiles.username, username))
+    .leftJoin(creators, eq(user.id, creators.userId))
+    .where(and(
+      eq(profiles.username, username),
+      or(isNull(creators.id), eq(creators.isArchived, false)),
+    ))
     .limit(1);
 
   if (!profile) {

@@ -99,6 +99,7 @@ export async function GET(req: NextRequest) {
         and(
           // Only show approved/active creators
           eq(creators.status, "active"),
+          eq(creators.isArchived, false),
           // Exclude the current viewer
           ne(creators.userId, session.user.id),
           // Search filter across name and username

@@ -2,8 +2,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
-import { agencies, agencyCreators } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { agencies, agencyCreators, creators } from "@/db/schema";
+import { eq, and, isNull } from "drizzle-orm";
 
 export async function POST(
   req: NextRequest,
@@ -14,7 +14,6 @@ export async function POST(
 
   try {
     const { creatorId } = await params;
-    const { agencyId } = await req.json();
 
     // Verify agency
     const [agency] = await db
@@ -23,19 +22,26 @@ export async function POST(
       .where(eq(agencies.userId, session.user.id))
       .limit(1);
 
-    if (!agency || agency.id !== agencyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    if (!agency) return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+
+    const [archived] = await db
+      .update(agencyCreators)
+      .set({ archivedAt: new Date() })
+      .where(and(
+        eq(agencyCreators.agencyId, agency.id),
+        eq(agencyCreators.creatorId, creatorId),
+        isNull(agencyCreators.archivedAt),
+      ))
+      .returning({ id: agencyCreators.id });
+
+    if (!archived) {
+      return NextResponse.json({ error: "Active creator relationship not found" }, { status: 404 });
     }
 
-    // Remove relationship
     await db
-      .delete(agencyCreators)
-      .where(
-        and(
-          eq(agencyCreators.agencyId, agencyId),
-          eq(agencyCreators.creatorId, creatorId)
-        )
-      );
+      .update(creators)
+      .set({ isArchived: true, updatedAt: new Date() })
+      .where(eq(creators.id, creatorId));
 
     return NextResponse.json({ success: true });
   } catch (err) {

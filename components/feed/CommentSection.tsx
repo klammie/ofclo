@@ -133,7 +133,7 @@ function CommentItem({ comment }: { comment: Comment }) {
                 {badge.icon}
               </span>
             ))}
-            <span className="text-gray-500 text-xs">@{comment.username}</span>
+            {comment.username && <span className="text-gray-500 text-xs">@{comment.username}</span>}
             <span className="text-gray-600 text-xs">· {timeAgo}</span>
           </div>
           <p className="text-gray-300 text-sm whitespace-pre-wrap wrap-break-words">{comment.content}</p>

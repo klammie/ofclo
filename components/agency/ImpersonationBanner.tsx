@@ -10,13 +10,8 @@
 //   import { ImpersonationBanner } from "@/components/agency/ImpersonationBanner";
 //   <ImpersonationBanner creatorName="Jane Doe" />
 //
-// To detect if impersonation is active server-side:
-//   import { cookies } from "next/headers";
-//   const cookieStore = await cookies();
-//   const impersonatingId = cookieStore.get("impersonating_user_id")?.value ?? null;
-//
-// Then conditionally render the banner and pass the creator's name:
-//   {impersonatingId && <ImpersonationBanner creatorName={creatorName} />}
+// The agency layout verifies a signed, expiring impersonation cookie server-side
+// before rendering this banner.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";

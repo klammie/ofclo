@@ -237,7 +237,7 @@ export async function getUserSubscriptions(
     u.name as creator_name,
     c.cover_image_url as creator_cover_url,
     p.username as creator_username,
-    p.avatar_url as creator_avatar_url
+    COALESCE(p.avatar_url, u.image) as creator_avatar_url
   FROM ${subscriptions} s
   JOIN ${creators} c ON s.creator_id = c.id
   JOIN ${user} u ON c.user_id = u.id
@@ -403,6 +403,7 @@ export async function getDiscoverCreators(
     JOIN ${user} u ON c.user_id = u.id
     LEFT JOIN ${profiles} p ON u.id = p.id
     WHERE u.role = 'creator'
+      AND c.is_archived = 0
     ORDER BY c.subscriber_count DESC, c.created_at DESC
     LIMIT ${limit}
     OFFSET ${offset}
@@ -414,6 +415,7 @@ export async function getDiscoverCreators(
     FROM ${creators} c
     JOIN ${user} u ON c.user_id = u.id
     WHERE u.role = 'creator'
+      AND c.is_archived = 0
   `);
 
   const creatorsData = results.map(row => ({
@@ -458,6 +460,7 @@ export async function searchCreators(
     .leftJoin(profiles, eq(user.id, profiles.id))
     .where(and(
       eq(creators.status, "active"),
+      eq(creators.isArchived, false),
       or(
         sql`LOWER(${user.name}) LIKE ${searchTerm}`,
         sql`LOWER(${profiles.username}) LIKE ${searchTerm}`
@@ -498,7 +501,10 @@ export async function getCreatorProfile(creatorId: string) {
     .from(creators)
     .innerJoin(user, eq(creators.userId, user.id))
     .leftJoin(profiles, eq(user.id, profiles.id))
-    .where(eq(creators.id, creatorId))
+    .where(and(
+      eq(creators.id, creatorId),
+      eq(creators.isArchived, false),
+    ))
     .limit(1);
 
   if (!creator) return null;

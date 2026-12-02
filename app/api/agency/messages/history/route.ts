@@ -4,6 +4,7 @@ import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { messages } from "@/db/schema";
 import { or, and, eq, desc, lt } from "drizzle-orm";
+import { getManagedCreatorByUserId } from "@/lib/auth/agency";
 
 const DEFAULT_LIMIT = 40;
 const MAX_LIMIT     = 100;
@@ -25,6 +26,10 @@ export async function GET(req: NextRequest) {
 
     if (!creatorUserId || !subscriberUserId) {
       return NextResponse.json({ error: "Missing parameters" }, { status: 400 });
+    }
+    const managed = await getManagedCreatorByUserId(session.user.id, creatorUserId);
+    if (!managed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     // Optional cursor — ignore if malformed

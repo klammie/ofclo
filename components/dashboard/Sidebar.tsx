@@ -7,6 +7,7 @@ import Image from "next/image";
 import StatusModal, { getTierFromXp, getNextTier } from "@/components/status/StatusModal";
 import { useAppCounts } from "@/lib/hooks/useAppCounts";
 import { STATUS_XP_EARNED_EVENT } from "@/lib/status-xp.client";
+import type { EquippedBadge } from "@/lib/equipped-badges.service";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V = "#7c3aed";
@@ -22,6 +23,7 @@ const MUTED = "rgba(232,228,240,0.50)";
 
 interface SidebarProps {
   user?: SessionUser;
+  equippedBadge: EquippedBadge | null;
   isOpen?: boolean;
   onToggle?: () => void;
   statusXp?: number;
@@ -293,7 +295,7 @@ function XpBar({ xp, tier, isOpen, xpGain }: {
 }
 
 // ─── MAIN SIDEBAR ─────────────────────────────────────────────────────────────
-export function Sidebar({ user, isOpen = true, onToggle, statusXp = 0 }: SidebarProps) {
+export function Sidebar({ user, equippedBadge, isOpen = true, onToggle, statusXp = 0 }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -421,16 +423,17 @@ export function Sidebar({ user, isOpen = true, onToggle, statusXp = 0 }: Sidebar
                     }}
                   />
                   {(() => {
-                    const roleConfig: Record<string, { label: string; color: string; bg: string; border: string; icon: string }> = {
-                      user:    { label: "Fan",     color: "#38bdf8", bg: "rgba(56,189,248,0.10)",  border: "rgba(56,189,248,0.25)",  icon: "⭐" },
+                    const roleConfig: Record<string, { label: string; color: string; bg: string; border: string; icon?: string }> = {
+                      user:    { label: "Fan",     color: "#38bdf8", bg: "rgba(56,189,248,0.10)",  border: "rgba(56,189,248,0.25)" },
                       creator: { label: "Creator", color: "#a78bfa", bg: "rgba(124,58,237,0.12)", border: "rgba(124,58,237,0.3)",  icon: "✨" },
                       agency:  { label: "Agency",  color: "#fbbf24", bg: "rgba(251,191,36,0.10)",  border: "rgba(251,191,36,0.25)",  icon: "🏢" },
                       admin:   { label: "Admin",   color: "#ef3976", bg: "rgba(239,57,118,0.10)", border: "rgba(239,57,118,0.25)", icon: "🛡️" },
                     };
                     const cfg = roleConfig[userRole] ?? roleConfig.user;
+                    const icon = userRole === "user" ? equippedBadge?.icon : cfg.icon;
                     return (
                       <div className="flex items-center gap-1 rounded-full px-2 py-0.5" style={{ background: cfg.bg, border: `1px solid ${cfg.border}` }}>
-                        <span style={{ fontSize: 9 }}>{cfg.icon}</span>
+                        {icon && <span title={userRole === "user" ? equippedBadge?.name : undefined} style={{ fontSize: 9 }}>{icon}</span>}
                         <span className="text-[9px] font-bold uppercase tracking-[0.1em]" style={{ color: cfg.color }}>{cfg.label}</span>
                       </div>
                     );

@@ -1,29 +1,27 @@
 // app/api/auth/signup/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { user, profiles } from "@/db/schema";
+import { user, verification } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import bcrypt from "bcryptjs";
-import { randomUUID } from "crypto";
+import { sendEmail, APP_NAME } from "@/lib/resend";
+import { VerificationCodeTemplate } from "@/lib/emails/templates";
+import { randomInt, randomUUID } from "crypto";
+import { hashPassword } from "better-auth/crypto";
+import { z } from "zod";
+import { createElement } from "react";
 
 export async function POST(req: NextRequest) {
   try {
-    const { name, email, password } = await req.json();
-
-    // Validation
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { error: "All fields are required" },
-        { status: 400 }
-      );
+    const body = await req.json();
+    const parsed = z.object({
+      name: z.string().trim().min(2).max(100),
+      email: z.string().trim().email().transform((value) => value.toLowerCase()),
+      password: z.string().min(8).max(128),
+    }).safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid signup details" }, { status: 400 });
     }
-
-    if (password.length < 8) {
-      return NextResponse.json(
-        { error: "Password must be at least 8 characters" },
-        { status: 400 }
-      );
-    }
+    const { name, email, password } = parsed.data;
 
     // Check if user already exists
     const [existingUser] = await db
@@ -39,46 +37,65 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    // Generate verification code
+    const code = randomInt(100000, 1000000).toString();
+    const hashedCode = await import("bcryptjs").then(({ default: bcrypt }) => bcrypt.hash(code, 12));
+    const passwordHash = await hashPassword(password);
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
-    // ✅ Create user WITH password
-    const [newUser] = await db
-      .insert(user)
-      .values({
+    // Store only verification and password hashes; never persist the plaintext password.
+    const signupData = {
+      hashedCode,
+      passwordHash,
+      name,
+      email,
+      attempts: 0,
+    };
+
+    // Check if there's an existing verification for this email and update it
+    const existingVerification = await db
+      .select()
+      .from(verification)
+      .where(eq(verification.identifier, email))
+      .limit(1);
+
+    if (existingVerification.length > 0) {
+      await db
+        .update(verification)
+        .set({
+          value: JSON.stringify(signupData),
+          expiresAt,
+          updatedAt: new Date(),
+        })
+        .where(eq(verification.identifier, email));
+    } else {
+      await db.insert(verification).values({
         id: randomUUID(),
-        name,
-        email,
-        emailVerified: false,
-        image: null,
-        role: "user",
-        password: hashedPassword, // ✅ SAVE HASHED PASSWORD
-      })
-      .returning();
+        identifier: email,
+        value: JSON.stringify(signupData),
+        expiresAt,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
 
-    // Create profile
-    const username = email.split("@")[0].toLowerCase().replace(/[^a-z0-9]/g, "");
-    
-    await db.insert(profiles).values({
-      id: newUser.id,
-      username: `${username}${Date.now()}`,
-      bio: null,
-      avatarUrl: newUser.image,
-      coverUrl: null,
-      location: null,
-      website: null,
+    // Send email with the code
+    await sendEmail({
+      to: email,
+      subject: `Verify your ${APP_NAME} account`,
+      react: createElement(VerificationCodeTemplate, { code, name }),
     });
 
-    console.log(`[Signup] New user created: ${email}`);
+    console.log(`[Signup] Verification code sent to ${email}`);
 
     return NextResponse.json({
       success: true,
-      message: "Account created successfully",
+      message: "Verification code sent successfully",
     });
   } catch (err) {
     console.error("[Signup] Error:", err);
     return NextResponse.json(
-      { error: "Failed to create account" },
+      { error: "Failed to send verification code" },
       { status: 500 }
     );
   }

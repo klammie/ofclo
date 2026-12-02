@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { PassReward, DashboardUser, PassLevel } from "@/lib/types";
 import { createPortal } from "react-dom";
 import Image from "next/image";
+import { showAppToast } from "@/components/ui/app-toast";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V = "#7c3aed";
@@ -300,7 +301,6 @@ export default function RewardsTab({ rewards, passLevel, user, seasonId, feature
   const [claimAnimMedia, setClaimAnimMedia] = useState<any>(null);
   const [claimAddedToInventory, setClaimAddedToInventory] = useState(false);
   const [inventoryNotice, setInventoryNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { setLocalRewards(rewards); }, [rewards]);
 
@@ -313,7 +313,6 @@ export default function RewardsTab({ rewards, passLevel, user, seasonId, feature
 
   const handleClaim = useCallback(async (reward: PassReward) => {
     setClaimingId(reward.id);
-    setError(null);
     try {
       const res = await fetch("/api/fan-pass/rewards/claim", {
         method:  "POST",
@@ -322,7 +321,7 @@ export default function RewardsTab({ rewards, passLevel, user, seasonId, feature
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Failed to claim");
+        showAppToast(data.error ?? "Failed to claim", "error");
         setClaimingId(null);
         return;
       }
@@ -334,7 +333,7 @@ export default function RewardsTab({ rewards, passLevel, user, seasonId, feature
       setClaimAddedToInventory(data.addedToInventory === true);
       setInventoryNotice(data.addedToInventory === true ? reward.label : null);
     } catch {
-      setError("Something went wrong");
+      showAppToast("Something went wrong", "error");
     } finally {
       setClaimingId(null);
     }
@@ -403,29 +402,6 @@ export default function RewardsTab({ rewards, passLevel, user, seasonId, feature
           >
             Featured
           </span>
-        </div>
-      )}
-
-      {/* ── Error toast ── */}
-      {error && (
-        <div
-          className="flex items-center gap-3 rounded-2xl border px-4 py-3"
-          style={{ background: "rgba(239,57,118,0.07)", borderColor: "rgba(239,57,118,0.3)", animation: "rwFadeUp 0.3s ease both" }}
-        >
-          <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-xl border text-[14px]"
-            style={{ background: "rgba(239,57,118,0.08)", borderColor: "rgba(239,57,118,0.2)" }}
-          >
-            ⚠️
-          </span>
-          <p className="flex-1 text-[12px] font-bold" style={{ color: P }}>{error}</p>
-          <button
-            onClick={() => setError(null)}
-            className="rw-btn flex size-7 items-center justify-center rounded-lg text-[11px]"
-            style={{ background: "rgba(255,255,255,0.04)", color: MUTED, border: "none", cursor: "pointer" }}
-          >
-            ✕
-          </button>
         </div>
       )}
 

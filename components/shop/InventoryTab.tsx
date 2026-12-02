@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import type { RewardItem } from "@/lib/types";
+import { showAppToast } from "@/components/ui/app-toast";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
@@ -485,6 +487,7 @@ function RewardRevealOverlay({ reward, onClose }: { reward: RewardItem; onClose:
 
 // ─── MAIN ─────────────────────────────────────────────────────────────────────
 export default function InventoryTab() {
+  const router = useRouter();
   const [items,          setItems]         = useState<InventoryItem[]>([]);
   const [loading,        setLoading]       = useState(true);
   const [error,          setError]         = useState<string | null>(null);
@@ -492,7 +495,6 @@ export default function InventoryTab() {
   const [activeSource,   setSource]        = useState<string>("all");
   const [actingId,       setActingId]      = useState<number | null>(null);
   const [useTarget,      setUseTarget]     = useState<InventoryItem | null>(null);
-  const [toast,          setToast]         = useState<string | null>(null);
   const [openingBox,     setOpeningBox]    = useState<InventoryItem | null>(null);
   const [revealedReward, setRevealedReward] = useState<RewardItem | null>(null);
 
@@ -516,12 +518,12 @@ const fetch_ = useCallback(async () => {
 
   // Show toast
   const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2500);
+    showAppToast(msg, "neutral");
   };
 
   // Equip / unequip
   const handleEquip = useCallback(async (inventoryId: number, equip: boolean) => {
+    const item = items.find((inventoryItem) => inventoryItem.inventoryId === inventoryId);
     setActingId(inventoryId);
     try {
       const res = await fetch("/api/shop/inventory", {
@@ -533,13 +535,14 @@ const fetch_ = useCallback(async () => {
       setItems((prev) => prev.map((i) =>
         i.inventoryId === inventoryId ? { ...i, isEquipped: equip } : i
       ));
+      if (item?.type === "badge") router.refresh();
       showToast(equip ? "Item equipped! ✓" : "Item unequipped");
     } catch {
       showToast("Failed to update item");
     } finally {
       setActingId(null);
     }
-  }, []);
+  }, [items, router]);
 
   // Use consumable
   const handleUseConfirm = useCallback(async () => {
@@ -700,19 +703,6 @@ const fetch_ = useCallback(async () => {
           reward={revealedReward}
           onClose={() => setRevealedReward(null)}
         />
-      )}
-
-      {/* Toast */}
-      {toast && (
-        <div className="fixed bottom-24 md:bottom-6 right-4 z-50 flex items-center gap-3 rounded-2xl border px-4 py-3"
-          style={{
-            background:  CARD,
-            borderColor: BORDER,
-            boxShadow:   "0 8px 32px rgba(0,0,0,0.5)",
-            animation:   "slideUp 0.3s cubic-bezier(0.175,0.885,0.32,1.275)",
-          }}>
-          <p className="text-[13px] font-black" style={{ color: TEXT }}>{toast}</p>
-        </div>
       )}
 
       <style>{`

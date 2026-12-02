@@ -12,7 +12,7 @@ interface Creator {
   [key: string]: any;
 }
 
-export function SettingsTab({ creator, agencyId }: { creator: Creator; agencyId: string }) {
+export function SettingsTab({ creator }: { creator: Creator }) {
   const router = useRouter();
   const [isUpdating, setIsUpdating] = useState(false);
   const [formData, setFormData] = useState({
@@ -68,7 +68,7 @@ export function SettingsTab({ creator, agencyId }: { creator: Creator; agencyId:
   }
 
   async function handleRemoveCreator() {
-    if (!confirm("Remove this creator from your agency? They will keep their account but you will no longer manage them.")) {
+    if (!confirm("Archive this creator? They will be removed from your active list, but can restore the agency relationship from their creator dashboard.")) {
       return;
     }
 
@@ -76,11 +76,10 @@ export function SettingsTab({ creator, agencyId }: { creator: Creator; agencyId:
       const response = await fetch(`/api/agency/creators/${creator.id}/remove`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId }),
       });
 
       if (response.ok) {
-        router.push("/dashboard/agency");
+        router.push("/dashboard/agency/creators");
       } else {
         alert("Failed to remove creator");
       }
@@ -170,16 +169,16 @@ export function SettingsTab({ creator, agencyId }: { creator: Creator; agencyId:
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-white font-semibold mb-1">Remove Creator</p>
+              <p className="text-white font-semibold mb-1">Archive Creator</p>
               <p className="text-gray-400 text-sm">
-                Remove this creator from your agency management
+                Move this creator to your archive. They can restore the relationship from their creator dashboard.
               </p>
             </div>
             <button
               onClick={handleRemoveCreator}
               className="px-4 py-2 rounded-lg bg-red-500 text-white font-semibold hover:bg-red-600 transition-colors"
             >
-              Remove
+              Archive
             </button>
           </div>
         </div>

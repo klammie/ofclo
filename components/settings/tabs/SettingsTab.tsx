@@ -9,7 +9,7 @@ import type {
 import {
   Section, SettingRow, Toggle, Input, Textarea, Select,
   SaveButton, DangerButton, RadioGroup, P, V, GRAD, CARD, SURF, BORDER,
-} from "@/components/settings/SettingsUi";
+} from "../SettingsUi";
 
 // ══════════════════════════════════════════════════════════════════════════════
 // PROFILE TAB
@@ -102,6 +102,9 @@ export function AccountTab({ initial, onSave, isSaving, saved }: {
 }) {
   const [form, setForm] = useState(initial);
   const [showChangePassword, setShowPw] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [pw, setPw] = useState({ current: "", newPw: "", confirm: "" });
   const set = (k: keyof AccountSettings) => (v: string) => setForm((p) => ({ ...p, [k]: v }));
 
@@ -115,6 +118,27 @@ export function AccountTab({ initial, onSave, isSaving, saved }: {
     { value: "GBP", label: "GBP — British Pound" }, { value: "CAD", label: "CAD — Canadian Dollar" },
     { value: "AUD", label: "AUD — Australian Dollar" },
   ];
+
+  const handleDeleteAccount = async () => {
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      const response = await fetch("/api/user/delete-account", {
+        method: "DELETE",
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setDeleteError(data.error || "Failed to delete account");
+        return;
+      }
+      // Redirect to home page after successful deletion
+      window.location.href = "/";
+    } catch (err) {
+      setDeleteError("Failed to delete account. Please try again.");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -189,10 +213,85 @@ export function AccountTab({ initial, onSave, isSaving, saved }: {
             <DangerButton onClick={() => alert("Deactivate account flow")}>Deactivate</DangerButton>
           </SettingRow>
           <SettingRow label="Delete Account" description="Permanently delete your account and all data. This cannot be undone." danger>
-            <DangerButton onClick={() => alert("Delete account flow")}>Delete Account</DangerButton>
+            <DangerButton onClick={() => setShowDeleteModal(true)}>Delete Account</DangerButton>
           </SettingRow>
         </div>
       </Section>
+
+      {/* Delete Account Confirmation Modal */}
+      {showDeleteModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: "rgba(0,0,0,0.88)", backdropFilter: "blur(12px)" }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-title"
+        >
+          <div
+            className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-[24px] border"
+            style={{ background: CARD, borderColor: BORDER, boxShadow: "0 24px 80px rgba(0,0,0,0.6)" }}
+          >
+            <div className="h-1 shrink-0" style={{ background: GRAD }} />
+
+            <div className="flex shrink-0 items-center justify-between border-b px-5 py-4" style={{ borderColor: BORDER, background: SURF }}>
+              <h2 id="delete-account-title" className="text-[15px] font-black" style={{ color: "#f0eaff" }}>
+                Delete Account
+              </h2>
+              <button
+                onClick={() => { setShowDeleteModal(false); setDeleteError(""); }}
+                disabled={isDeleting}
+                aria-label="Close delete account dialog"
+                className="flex size-8 shrink-0 items-center justify-center rounded-xl"
+                style={{ background: "rgba(255,255,255,0.05)", color: "rgba(240,234,255,0.45)", cursor: isDeleting ? "not-allowed" : "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5">
+              <div className="flex flex-col gap-4">
+                <div>
+                  <p className="mt-0.5 text-[12px]" style={{ color: "rgba(240,234,255,0.6)" }}>
+                    Are you sure you want to delete your account? This action cannot be undone and will permanently delete:
+                  </p>
+                  <ul className="mt-2 list-inside list-disc text-[11px]" style={{ color: "rgba(240,234,255,0.5)" }}>
+                    <li>Your profile and personal information</li>
+                    <li>All your subscriptions and payments</li>
+                    <li>Your likes, comments, and bookmarks</li>
+                    <li>Your tips and transaction history</li>
+                    <li>All other account data</li>
+                  </ul>
+                </div>
+
+                {deleteError && (
+                  <div className="rounded-lg border px-3 py-2 text-[11px]" style={{ background: "rgba(239,57,118,0.1)", borderColor: "rgba(239,57,118,0.3)", color: P }}>
+                    {deleteError}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-3 border-t px-5 py-4" style={{ borderColor: BORDER }}>
+              <button
+                onClick={() => { setShowDeleteModal(false); setDeleteError(""); }}
+                disabled={isDeleting}
+                className="flex-1 rounded-xl border px-4 py-2.5 text-[12px] font-bold transition-all"
+                style={{ borderColor: "rgba(124,58,237,0.18)", color: "rgba(240,234,255,0.7)", opacity: isDeleting ? 0.5 : 1 }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteAccount}
+                disabled={isDeleting}
+                className="flex-1 rounded-xl px-4 py-2.5 text-[12px] font-black text-white transition-all"
+                style={{ background: P, opacity: isDeleting ? 0.7 : 1 }}
+              >
+                {isDeleting ? "Deleting..." : "Delete Account"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="flex justify-end">
         <SaveButton onClick={() => onSave(form)} isSaving={isSaving} saved={saved} />

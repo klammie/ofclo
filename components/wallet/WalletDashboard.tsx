@@ -1,6 +1,7 @@
 "use client";
 import { useState, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { showAppToast } from "@/components/ui/app-toast";
 import { normalizeCryptoSymbol } from "@/lib/nowpayments";
 import { MIN_CRYPTO_COIN_PURCHASE_CENTS } from "@/lib/wallet.constants";
 import { useWallet } from "@/lib/hooks/use-wallet";
@@ -50,11 +51,6 @@ const WALLET_STYLES = `
     0%, 100% { transform: translateY(0); }
     50%      { transform: translateY(-6px); }
   }
-  @keyframes wToastIn {
-    from { opacity: 0; transform: translateY(16px) scale(0.96); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
-  }
-
   .w-card {
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
@@ -866,7 +862,6 @@ export default function WalletDashboard() {
   const [showDeposit, setShowDeposit]   = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [cryptoModal, setCryptoModal]   = useState<{ address: string; amount: string; currency: string; expiresAt?: string } | null>(null);
-  const [successMsg, setSuccessMsg]     = useState<string | null>(null);
 
   const handleDeposit = useCallback(async (amountCents: number) => {
     const result = await deposit({ amountCents, method: "card" });
@@ -877,8 +872,10 @@ export default function WalletDashboard() {
       return;
     }
     if (result.cryptoAddress) {
-      setSuccessMsg("Payment setup did not return a hosted checkout page. Please try again.");
-      setTimeout(() => setSuccessMsg(null), 5000);
+      showAppToast(
+        "Payment setup did not return a hosted checkout page. Please try again.",
+        "error",
+      );
       return;
     }
   }, [deposit]);
@@ -887,8 +884,7 @@ export default function WalletDashboard() {
     const result = await withdraw({ amountCents, method, ...details });
     if (!result) return;
     setShowWithdraw(false);
-    setSuccessMsg(result.message);
-    setTimeout(() => setSuccessMsg(null), 5000);
+    showAppToast(result.message);
   }, [withdraw]);
 
   const handleBuyCoins = useCallback(async (pkg: CoinPackage, method: "usd_balance" | "crypto") => {
@@ -904,14 +900,12 @@ export default function WalletDashboard() {
           expiresAt: result.expiresAt,
         });
       } else if (result) {
-        setSuccessMsg("Crypto checkout could not be started. Please try again.");
-        setTimeout(() => setSuccessMsg(null), 5000);
+        showAppToast("Crypto checkout could not be started. Please try again.", "error");
       }
     } else {
       const result = await buyCoins({ packageId: pkg.id, method: "usd_balance" });
       if (result?.success && result.coinsAdded !== undefined) {
-        setSuccessMsg(`${result.coinsAdded.toLocaleString()} coins added to your account! 🎉`);
-        setTimeout(() => setSuccessMsg(null), 4000);
+        showAppToast(`${result.coinsAdded.toLocaleString()} coins added to your account! 🎉`);
       }
     }
   }, [buyCoins]);
@@ -945,25 +939,6 @@ export default function WalletDashboard() {
       <style>{WALLET_STYLES}</style>
 
       
-     {/* Success toast */}
-{successMsg && createPortal(
-  <div
-    className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl border px-5 py-3"
-    style={{
-      background: CARD,
-      borderColor: "rgba(34,197,94,0.4)",
-      boxShadow: "0 8px 40px rgba(34,197,94,0.15)",
-      animation: "wToastIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both",
-    }}
-  >
-    <span className="flex size-8 items-center justify-center rounded-xl text-[15px]" style={{ background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.25)" }}>
-      ✅
-    </span>
-    <p className="text-[12px] font-bold" style={{ color: TEXT }}>{successMsg}</p>
-      </div>,
-      document.body   // ← ✅ the missing "container" argument
-    )}
-
       {/* Error */}
       {error && (
         <div

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { emitStatusXpEarned } from "@/lib/status-xp.client";
@@ -344,18 +344,30 @@ export function PostGiftOverlay({ postId, initialTotal = 0 }: {
   const [total,     setTotal]     = useState(initialTotal);
   const [showModal, setShowModal] = useState(false);
   const [loading,   setLoading]   = useState(false);
+  const loadingRef = useRef(false);
 
   const loadGifts = useCallback(async () => {
-    if (loading) return;
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     try {
       const res  = await fetch(`/api/gift/post/${postId}`);
+      if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
       const data = await res.json();
       setGifts(data.gifts ?? []);
       setTotal(data.totalGifts ?? 0);
-    } catch {}
-    finally { setLoading(false); }
-  }, [postId, loading]);
+    } catch (error) {
+      console.error(`[PostGiftOverlay] Failed to load gifts for post ${postId}:`, error);
+    }
+    finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  }, [postId]);
+
+  useEffect(() => {
+    void loadGifts();
+  }, [loadGifts]);
 
   const handleOpen = () => {
     setShowModal(true);

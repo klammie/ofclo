@@ -79,6 +79,7 @@ export async function GET(req: NextRequest) {
         and(
           eq(posts.status,    "published"),
           eq(creators.status, "active"),
+          eq(creators.isArchived, false),
           // Exclude current user's own posts
           ne(creators.userId, session.user.id),
           // Search in caption/description

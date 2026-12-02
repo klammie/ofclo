@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { eq, sql } from "drizzle-orm";
 import { userWallet, userCoinBalance, walletTransactions, maxelpaySessions } from "@/db/schema";
 import { verifyNowPaymentsSignature } from "@/lib/nowpayments";
+import { safeJsonParse } from "@/lib/utils/safe-json";
 
 function ack() {
   return NextResponse.json({ received: true }, { status: 200 });
@@ -12,29 +13,30 @@ export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   const signature = req.headers.get("x-nowpayments-sig") ?? req.headers.get("x-nowpayments-signature");
 
-  const skipVerify = process.env.NOWPAYMENTS_SKIP_SIG_VERIFY === "true" && process.env.NODE_ENV !== "production";
-  if (!skipVerify) {
-    const isValid = verifyNowPaymentsSignature(rawBody, signature);
-    if (!isValid) {
-      console.error("[nowpayments/ipn] Invalid signature");
-      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
-    }
+if (process.env.NODE_ENV === "production") {
+  const isValid = verifyNowPaymentsSignature(rawBody, signature);
+  if (!isValid) {
+    console.error("[nowpayments/ipn] Invalid signature");
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  }
+
   } else {
     console.warn("[nowpayments/ipn] Signature verification skipped in dev mode");
   }
 
-  let payload: any;
-  try {
-    payload = JSON.parse(rawBody);
-  } catch {
+  const payload = safeJsonParse(rawBody);
+  if (!payload) {
     console.error("[nowpayments/ipn] Failed to parse JSON body");
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const paymentStatus = payload.payment_status ?? payload.status ?? payload.event ?? "";
-  const orderId = payload.order_id ?? payload.orderId ?? "";
-  const paymentId = payload.payment_id ?? payload.id ?? "";
-  const txHash = payload.transaction_hash ?? payload.tx_hash ?? payload.hash ?? null;
+  const paymentStatus = (payload as Record<string, unknown>).payment_status ?? (payload as Record<string, unknown>).status ?? (payload as Record<string, unknown>).event ?? "";
+  const orderIdValue = (payload as Record<string, unknown>).order_id ?? (payload as Record<string, unknown>).orderId ?? "";
+  const paymentIdValue = (payload as Record<string, unknown>).payment_id ?? (payload as Record<string, unknown>).id ?? "";
+  const orderId = typeof orderIdValue === "string" ? orderIdValue : String(orderIdValue);
+  const paymentId = typeof paymentIdValue === "string" ? paymentIdValue : String(paymentIdValue);
+  const txHashValue = (payload as Record<string, unknown>).transaction_hash ?? (payload as Record<string, unknown>).tx_hash ?? (payload as Record<string, unknown>).hash;
+  const txHash = typeof txHashValue === "string" ? txHashValue : null;
 
   if (!orderId && !paymentId) {
     return ack();
@@ -54,9 +56,9 @@ export async function POST(req: NextRequest) {
       return ack();
     }
 
-    if (paymentStatus === "finished" || paymentStatus === "completed" || payload.event === "payment.completed") {
+    if (paymentStatus === "finished" || paymentStatus === "completed" || (payload as Record<string, unknown>).event === "payment.completed") {
       if (session.purpose === "coin_purchase" && session.linkedTxId) {
-        const metadata = session.metadata ? JSON.parse(session.metadata) : {};
+        const metadata = session.metadata ? safeJsonParse(session.metadata, {}) as Record<string, unknown> : {};
         const totalCoins = Number(metadata.totalCoins ?? 0);
         const existingCoinBalance = await db.query.userCoinBalance.findFirst({
           where: eq(userCoinBalance.userId, session.userId),

@@ -591,7 +591,7 @@ export default function AgencyFanPassManager({ season }: { season?: Season }) {
                 if (confirm(`End "${season.name}" and reset all user XP? This cannot be undone.`)) {
                   fetch(`/api/fan-pass/xp-reset`, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.NEXT_PUBLIC_CRON_SECRET ?? ""}` },
+                    headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ seasonId: season.id }),
                   });
                 }

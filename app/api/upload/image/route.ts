@@ -7,7 +7,7 @@ import { uploadBuffer } from "@/lib/azure";
 import { processImage, generateThumbnail } from "@/lib/utils/media-processing";
 import { db } from "@/db";
 import { agencies, agencyCreators, creators, profiles } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import {
   validateImageFile,
@@ -59,7 +59,8 @@ export async function POST(req: NextRequest) {
         .where(
           and(
             eq(agencies.userId, session!.user.id),
-            eq(agencyCreators.creatorId, creatorId)
+            eq(agencyCreators.creatorId, creatorId),
+            isNull(agencyCreators.archivedAt),
           )
         )
         .limit(1);

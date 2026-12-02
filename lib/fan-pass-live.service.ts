@@ -147,7 +147,10 @@ export async function getActiveSeason(): Promise<LiveSeason | null> {
       .from(creators)
       .innerJoin(user, eq(user.id, creators.userId))
       .leftJoin(profiles, eq(profiles.id, creators.userId))
-      .where(eq(creators.userId, row.featuredCreatorId))
+      .where(and(
+        eq(creators.userId, row.featuredCreatorId),
+        eq(creators.isArchived, false),
+      ))
       .limit(1)
       .then((rows) => rows[0]);
 

@@ -15,6 +15,10 @@ interface AgencyDashboardData {
     total_subscribers: number;
     total_revenue: string;
     total_posts: number;
+    highest_monthly_revenue: string;
+    avg_monthly_revenue: string;
+    total_users: number;
+    conversion_rate: string;
   };
 }
 
@@ -53,6 +57,18 @@ export function AgencyDashboard({ data }: { data: AgencyDashboardData }) {
           color="purple"
         />
         <StatCard
+          icon="👤"
+          label="Total Users"
+          value={String(data.stats.total_users)}
+          color="cyan"
+        />
+        <StatCard
+          icon="📈"
+          label="Conversion Rate"
+          value={`${data.stats.conversion_rate}%`}
+          color="indigo"
+        />
+        <StatCard
           icon="💰"
           label="Total Revenue"
           value={`$${parseFloat(data.stats.total_revenue).toLocaleString()}`}
@@ -63,6 +79,18 @@ export function AgencyDashboard({ data }: { data: AgencyDashboardData }) {
           label="Total Posts"
           value={String(data.stats.total_posts)}
           color="pink"
+        />
+        <StatCard
+          icon="🏆"
+          label="Highest Monthly Revenue"
+          value={`$${parseFloat(data.stats.highest_monthly_revenue).toLocaleString()}`}
+          color="yellow"
+        />
+        <StatCard
+          icon="📊"
+          label="Avg Monthly Revenue"
+          value={`$${parseFloat(data.stats.avg_monthly_revenue).toLocaleString()}`}
+          color="orange"
         />
       </div>
 
@@ -107,12 +135,16 @@ export function AgencyDashboard({ data }: { data: AgencyDashboardData }) {
   );
 }
 
-function StatCard({ icon, label, value, color }: { icon: string; label: string; value: string | number; color: "blue" | "purple" | "green" | "pink" }) {
+function StatCard({ icon, label, value, color }: { icon: string; label: string; value: string | number; color: "blue" | "purple" | "green" | "pink" | "yellow" | "orange" | "cyan" | "indigo" }) {
   const colorClasses = {
     blue: "from-blue-500 to-indigo-600",
     purple: "from-purple-500 to-pink-600",
     green: "from-green-500 to-emerald-600",
     pink: "from-pink-500 to-rose-600",
+    yellow: "from-yellow-500 to-amber-600",
+    orange: "from-orange-500 to-red-600",
+    cyan: "from-cyan-500 to-teal-600",
+    indigo: "from-indigo-500 to-violet-600",
   };
 
   return (
@@ -121,7 +153,7 @@ function StatCard({ icon, label, value, color }: { icon: string; label: string; 
         <span className="text-3xl">{icon}</span>
       </div>
       <div className="text-gray-400 text-sm mb-1">{label}</div>
-      <div className={`text-3xl font-black bg-linear-to-r ${colorClasses[color]} bg-clip-text text-transparent`}>
+      <div className={`text-3xl font-black bg-gradient-to-r ${colorClasses[color]} bg-clip-text text-transparent`}>
         {value}
       </div>
     </div>

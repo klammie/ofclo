@@ -1,8 +1,8 @@
 // app/[username]/page.tsx
 import { notFound } from "next/navigation";
 import { db } from "@/db";
-import { creators, profiles, user, subscriptions, posts } from "@/db/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { creators, profiles, user, subscriptions, posts, postMedia } from "@/db/schema";
+import { eq, and, desc, sql, inArray, asc } from "drizzle-orm";
 import { getSession } from "@/lib/auth/guard";
 import { CreatorProfileDashboard } from "@/components/profile/CreatorProfileDashboard";
 import { getSuggestedCreators } from "@/lib/queries/suggested-creators";
@@ -48,6 +48,8 @@ export default async function CreatorProfilePage({
   const session      = await getSession();
   const currentUserId = session?.user?.id ?? null;
   const isOwnProfile = currentUserId === userRow.id;
+  if (creatorRow.isArchived && !isOwnProfile) notFound();
+
   if (session?.user.role === "user" && !isOwnProfile) {
     await recordQuestAction(session.user.id, "view_profile");
   }
@@ -87,6 +89,25 @@ export default async function CreatorProfilePage({
     )
     .orderBy(desc(sql`coalesce(${posts.publishedAt}, ${posts.createdAt})`), desc(posts.createdAt))
     .limit(30);
+
+  const postMediaRows = postRows.length > 0
+    ? await db.select({
+        postId: postMedia.postId,
+        sortOrder: postMedia.sortOrder,
+        mediaType: postMedia.mediaType,
+        mediaUrl: postMedia.mediaUrl,
+        thumbnailUrl: postMedia.thumbnailUrl,
+        duration: postMedia.duration,
+      }).from(postMedia)
+        .where(inArray(postMedia.postId, postRows.map((post) => post.id)))
+        .orderBy(asc(postMedia.sortOrder))
+    : [];
+  const mediaByPost = new Map<string, typeof postMediaRows>();
+  for (const media of postMediaRows) {
+    const items = mediaByPost.get(media.postId) ?? [];
+    items.push(media);
+    mediaByPost.set(media.postId, items);
+  }
 
   // ── Suggested creators ─────────────────────────────────────────────────────
   const suggestedCreators = await getSuggestedCreators(
@@ -129,6 +150,7 @@ export default async function CreatorProfilePage({
     mediaUrl:     p.mediaUrl     ?? "",
     thumbnailUrl: p.thumbnailUrl ?? null,
     duration:     p.duration     ?? null,
+    mediaItems:   !p.isLocked || isSubscribed || isOwnProfile ? (mediaByPost.get(p.id) ?? []) : [],
     isLocked:     p.isLocked     ?? false,
     ppvPrice:     p.ppvPrice != null ? Number(p.ppvPrice) : null,
     likeCount:    p.likeCount    ?? 0,

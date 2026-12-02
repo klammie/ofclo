@@ -1,14 +1,18 @@
 // app/api/agency/stop-impersonate/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { auth } from "@/lib/auth";
+
 
 export async function POST(req: NextRequest) {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  
   try {
     const cookieStore = await cookies();
     
     // Remove impersonation cookies
-    cookieStore.delete("original_user_id");
-    cookieStore.delete("impersonating_user_id");
+    cookieStore.delete("impersonation_state");
 
     console.log(`[Agency] Stopped impersonating`);
 

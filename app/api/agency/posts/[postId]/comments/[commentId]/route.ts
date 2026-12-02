@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, isNull } from "drizzle-orm";
 import { assertRole } from "@/lib/auth/guard";
 import { db } from "@/db";
 import { agencies, agencyCreators, comments, posts } from "@/db/schema";
@@ -38,7 +38,8 @@ export async function DELETE(
       .from(agencyCreators)
       .where(and(
         eq(agencyCreators.agencyId, agency.id),
-        eq(agencyCreators.creatorId, post.creatorId)
+        eq(agencyCreators.creatorId, post.creatorId),
+        isNull(agencyCreators.archivedAt),
       ))
       .limit(1);
 

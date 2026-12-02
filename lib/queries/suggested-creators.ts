@@ -53,6 +53,7 @@ export async function getSuggestedCreators(
       .where(
         and(
           eq(creators.status, "active"),
+          eq(creators.isArchived, false),
           // Exclude the current user's own creator profile
           userId             ? ne(creators.userId, userId)                         : sql`true`,
           // Exclude the creator whose profile page we're on

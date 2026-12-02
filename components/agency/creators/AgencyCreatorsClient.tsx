@@ -95,16 +95,50 @@ function CreatorRow({ creator }: { creator: CreatorListItem }) {
   );
 }
 
-export function AgencyCreatorsClient({ initialCreators }: { initialCreators: CreatorListItem[] }) {
+export function AgencyCreatorsClient({
+  initialCreators,
+  initialArchivedCreators,
+}: {
+  initialCreators: CreatorListItem[];
+  initialArchivedCreators: CreatorListItem[];
+}) {
   const router = useRouter();
   const [creatorsList, setCreatorsList] = useState(initialCreators);
+  const [archivedCreators, setArchivedCreators] = useState(initialArchivedCreators);
   const [search, setSearch] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
-  const filtered = creatorsList.filter((c) =>
+  const visibleCreators = showArchived ? archivedCreators : creatorsList;
+  const filtered = visibleCreators.filter((c) =>
     !search ||
     c.name.toLowerCase().includes(search.toLowerCase()) ||
     c.username.toLowerCase().includes(search.toLowerCase())
   );
+
+  async function restoreCreator(creatorId: string) {
+    setRestoringId(creatorId);
+    try {
+      const response = await fetch(`/api/agency/creators/${creatorId}/restore`, { method: "POST" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error ?? "Failed to restore creator");
+      }
+      const creator = archivedCreators.find((item) => item.creatorId === creatorId);
+      setArchivedCreators((current) => current.filter((item) => item.creatorId !== creatorId));
+      if (creator) {
+        setCreatorsList((current) => [
+          creator,
+          ...current.filter((item) => item.creatorId !== creatorId),
+        ]);
+      }
+    } catch (error) {
+      console.error("Restore creator error:", error);
+      alert(error instanceof Error ? error.message : "Failed to restore creator");
+    } finally {
+      setRestoringId(null);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6" style={{ fontFamily: "'Be Vietnam Pro', sans-serif" }}>
@@ -114,7 +148,7 @@ export function AgencyCreatorsClient({ initialCreators }: { initialCreators: Cre
         <div>
           <h1 className="text-[22px] font-black" style={{ color: TEXT }}>My Creators</h1>
           <p className="text-[12px] mt-0.5" style={{ color: MUTED }}>
-            {creatorsList.length} creator{creatorsList.length === 1 ? "" : "s"} managed by your agency
+            {creatorsList.length} active · {archivedCreators.length} archived
           </p>
         </div>
 
@@ -138,6 +172,33 @@ export function AgencyCreatorsClient({ initialCreators }: { initialCreators: Cre
         </div>
       </div>
 
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => setShowArchived(false)}
+          className="rounded-xl border px-4 py-2 text-[12px] font-bold"
+          style={{
+            background: showArchived ? "transparent" : `${V}22`,
+            borderColor: showArchived ? BORDER : `${V}80`,
+            color: TEXT,
+          }}
+        >
+          Active ({creatorsList.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowArchived(true)}
+          className="rounded-xl border px-4 py-2 text-[12px] font-bold"
+          style={{
+            background: showArchived ? `${V}22` : "transparent",
+            borderColor: showArchived ? `${V}80` : BORDER,
+            color: TEXT,
+          }}
+        >
+          Archived ({archivedCreators.length})
+        </button>
+      </div>
+
       {/* Search */}
       <div className="relative w-full sm:max-w-xs">
         <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 size-3.5" viewBox="0 0 24 24"
@@ -156,16 +217,36 @@ export function AgencyCreatorsClient({ initialCreators }: { initialCreators: Cre
           <span className="text-5xl">{search ? "🔍" : "👥"}</span>
           <div>
             <p className="text-[16px] font-black" style={{ color: TEXT }}>
-              {search ? "No creators found" : "No creators yet"}
+              {search ? "No creators found" : showArchived ? "No archived creators" : "No creators yet"}
             </p>
             <p className="text-[13px] mt-1" style={{ color: MUTED }}>
-              {search ? "Try a different search" : "Add your first creator to get started"}
+              {search ? "Try a different search" : showArchived ? "Removed creators will appear here" : "Add your first creator to get started"}
             </p>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
-          {filtered.map((creator) => (
+          {filtered.map((creator) => showArchived ? (
+            <div
+              key={creator.creatorId}
+              className="flex items-center gap-4 rounded-[18px] border p-4"
+              style={{ background: CARD, borderColor: BORDER }}
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-black" style={{ color: TEXT }}>{creator.name}</p>
+                <p className="text-[11px]" style={{ color: MUTED }}>@{creator.username}</p>
+              </div>
+              <button
+                type="button"
+                disabled={restoringId === creator.creatorId}
+                onClick={() => restoreCreator(creator.creatorId)}
+                className="rounded-xl border px-4 py-2 text-[12px] font-bold disabled:opacity-50"
+                style={{ borderColor: `${V}80`, color: TEXT }}
+              >
+                {restoringId === creator.creatorId ? "Restoring…" : "Restore"}
+              </button>
+            </div>
+          ) : (
             <CreatorRow key={creator.creatorId} creator={creator} />
           ))}
         </div>

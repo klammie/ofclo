@@ -6,8 +6,9 @@ import { auth } from "@/lib/auth";
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { user } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { agencyCreators, agencies, creators, user } from "@/db/schema";
+import { and, eq, isNull } from "drizzle-orm";
+import { verifyImpersonationState } from "@/lib/auth/impersonation";
 
 type Role = "admin" | "agency" | "creator" | "user";
 
@@ -41,45 +42,51 @@ export async function requireAuth() {
 //   const { user } = await requireRole("admin", "agency");
 
 export async function requireRole(...allowedRoles: Role[]) {
-  console.log("[Auth Guard] Checking roles:", allowedRoles);
-  
   const session = await auth.api.getSession({
     headers: await headers(),
   });
 
   if (!session) {
-    console.log("[Auth Guard] No session found, redirecting to login");
     redirect("/login");
   }
 
-  console.log("[Auth Guard] Session found:", {
-    userId: session.user.id,
-    role: session.user.role,
-    email: session.user.email,
-  });
-
   // Check for impersonation cookies
   const cookieStore = await cookies();
-  const impersonatingUserId = cookieStore.get("impersonating_user_id")?.value;
-  const originalUserId = cookieStore.get("original_user_id")?.value;
+  const signedState = verifyImpersonationState(
+    cookieStore.get("impersonation_state")?.value,
+  );
+  const impersonatingUserId = signedState?.impersonatingUserId;
+  const originalUserId = signedState?.originalUserId;
 
   let effectiveUser = session.user;
   let isImpersonating = false;
 
   // If impersonating, get the impersonated user's data
-  if (impersonatingUserId && originalUserId) {
-    console.log("[Auth Guard] Impersonation detected:", {
-      impersonatingUserId,
-      originalUserId,
-    });
+  if (
+    impersonatingUserId &&
+    originalUserId &&
+    originalUserId === session.user.id
+  ) {
+    const [impersonatedUser, agency, creator] = await Promise.all([
+      db.select().from(user).where(eq(user.id, impersonatingUserId)).limit(1).then((rows) => rows[0]),
+      db.select().from(agencies).where(eq(agencies.userId, session.user.id)).limit(1).then((rows) => rows[0]),
+      db.select().from(creators).where(eq(creators.userId, impersonatingUserId)).limit(1).then((rows) => rows[0]),
+    ]);
 
-    const [impersonatedUser] = await db
-      .select()
-      .from(user)
-      .where(eq(user.id, impersonatingUserId))
-      .limit(1);
+    let relationship = null;
+    if (agency && creator) {
+      [relationship] = await db
+        .select()
+        .from(agencyCreators)
+        .where(and(
+          eq(agencyCreators.agencyId, agency.id),
+          eq(agencyCreators.creatorId, creator.id),
+          isNull(agencyCreators.archivedAt),
+        ))
+        .limit(1);
+    }
 
-    if (impersonatedUser) {
+    if (impersonatedUser && relationship) {
       effectiveUser = {
         id: impersonatedUser.id,
         name: impersonatedUser.name,
@@ -94,32 +101,18 @@ export async function requireRole(...allowedRoles: Role[]) {
         banExpires: impersonatedUser.banExpires,
       };
       isImpersonating = true;
-      console.log("[Auth Guard] Using impersonated user:", {
-        userId: effectiveUser.id,
-        role: effectiveUser.role,
-      });
     } else {
-      console.log("[Auth Guard] Impersonated user not found, clearing cookies");
-      // Clear invalid impersonation cookies
-      cookieStore.delete("impersonating_user_id");
-      cookieStore.delete("original_user_id");
+      cookieStore.delete("impersonation_state");
     }
   }
 
-  console.log("[Auth Guard] Effective user role:", effectiveUser.role);
-  console.log("[Auth Guard] Allowed roles:", allowedRoles);
-
   // Check if user has required role
   if (!allowedRoles.includes(effectiveUser.role as Role)) {
-    console.log("[Auth Guard] UNAUTHORIZED - User role not in allowed roles");
-    console.log("[Auth Guard] Redirecting to /unauthorized");
     redirect("/unauthorized");
   }
 
-  console.log("[Auth Guard] ✅ Authorization successful");
-
-  return { 
-    user: effectiveUser, 
+  return {
+    user: effectiveUser,
     session,
     isImpersonating,
     originalUserId: isImpersonating ? originalUserId : null,

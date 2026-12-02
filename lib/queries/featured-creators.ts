@@ -5,7 +5,7 @@
 
 import { db } from "@/db";
 import { creators, profiles, user } from "@/db/schema";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 export type FeaturedCreator = {
   id:              string;
@@ -45,7 +45,10 @@ export async function getFeaturedCreators(): Promise<FeaturedCreator[]> {
       .from(creators)
       .innerJoin(user,    eq(user.id,     creators.userId))
       .leftJoin(profiles, eq(profiles.id, creators.userId))
-      .where(eq(creators.status, "active"))
+      .where(and(
+        eq(creators.status, "active"),
+        eq(creators.isArchived, false),
+      ))
       .orderBy(desc(creators.createdAt));
 
     // Keep newest creators first within each tier.

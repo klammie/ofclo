@@ -7,6 +7,7 @@ import {
 } from "@/db/schema";
 import { eq, desc, and, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { safeJsonParse } from "@/lib/utils/safe-json";
 import type {
   WalletBalance,
   Transactions,
@@ -92,7 +93,9 @@ export async function getTransactions(
     amountCents: r.amountCents,
     coinsAmount: r.coinsAmount,
     description: r.description,
-    metadata: r.metadata ? JSON.parse(r.metadata) : undefined,
+    metadata: r.metadata
+      ? (safeJsonParse(r.metadata) as Record<string, string> | null) ?? undefined
+      : undefined,
     createdAt: r.createdAt.toISOString(),
   }));
 }

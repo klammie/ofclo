@@ -7,6 +7,7 @@ import type { DbUser } from "@/lib/types";
 import { Topbar2 } from "./TopBar2";
 import { OnboardingModal } from "@/components/onboarding/OnboardingModal";
 import { emitStatusXpEarned, STATUS_XP_EARNED_EVENT } from "@/lib/status-xp.client";
+import type { EquippedBadge } from "@/lib/equipped-badges.service";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const BG = "#08080f";
@@ -16,6 +17,7 @@ interface DashboardShellProps {
   children: React.ReactNode;
   unreadMessages?: number;
   statusXp?: number;
+  equippedBadge: EquippedBadge | null;
 }
 
 const SHELL_STYLES = `
@@ -28,20 +30,19 @@ const SHELL_STYLES = `
   }
 `;
 
-export function DashboardShell({ user, children, unreadMessages = 0, statusXp = 0 }: DashboardShellProps) {
+export function DashboardShell({ user, children, unreadMessages = 0, statusXp = 0, equippedBadge }: DashboardShellProps) {
   const [localStatusXp, setLocalStatusXp] = useState(statusXp);
   const currentStatusXp = Math.max(statusXp, localStatusXp);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
-  const [onboardingDismissedFor, setOnboardingDismissedFor] = useState<string | null>(null);
   const showOnboarding =
     user.role === "user" &&
-    !user.onboardingCompleted &&
-    onboardingDismissedFor !== user.id;
+    !user.onboardingCompleted;
 
   const handleOnboardingComplete = useCallback(() => {
-    setOnboardingDismissedFor(user.id);
-  }, [user.id]);
+    // The API call and router refresh happen in OnboardingModal
+    // This callback is just for cleanup if needed
+  }, []);
 
   useEffect(() => {
     const handleStatusXpEarned = (event: Event) => {
@@ -127,6 +128,7 @@ export function DashboardShell({ user, children, unreadMessages = 0, statusXp = 
       {!isMobile && (
         <Sidebar
           user={user}
+          equippedBadge={equippedBadge}
           isOpen={sidebarOpen}
           onToggle={() => setSidebarOpen((prev) => !prev)}
           statusXp={currentStatusXp}

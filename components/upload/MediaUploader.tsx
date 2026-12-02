@@ -19,6 +19,7 @@ interface MediaUploaderProps {
   type:               MediaType;
   container:          "posts" | "avatars" | "covers";
   onUploadComplete:   (result: UploadResult) => void;
+  onUploadStart?:     () => void;
   onUploadError?:     (error: string) => void;
   generateThumbnail?: boolean;
   maxFiles?:          number;
@@ -42,6 +43,7 @@ export function MediaUploader({
   type,
   container,
   onUploadComplete,
+  onUploadStart,
   onUploadError,
   generateThumbnail = false,
   maxFiles = 1,
@@ -69,55 +71,46 @@ export function MediaUploader({
       if (acceptedFiles.length === 0) return;
       if (disabled || uploading) return;
 
-      const file = acceptedFiles[0]; // Handle first file only
-      setCurrentFile(file);
-      setError(null);
+      onUploadStart?.();
+      const failures: string[] = [];
       setUploading(true);
-      setProgress(0);
-
       try {
-        const fileType = file.type.startsWith("image") ? "image" : "video";
+        for (const file of acceptedFiles) {
+          setCurrentFile(file);
+          setError(null);
+          setProgress(0);
 
-        // Validate file size
-        const maxSize = fileType === "image" ? MAX_IMAGE_SIZE : MAX_VIDEO_SIZE;
-        if (file.size > maxSize) {
-          throw new Error(
-            `File too large. Max size: ${(maxSize / 1024 / 1024).toFixed(0)}MB`
-          );
+          try {
+            const fileType = file.type.startsWith("image") ? "image" : "video";
+            const maxSize = fileType === "image" ? MAX_IMAGE_SIZE : MAX_VIDEO_SIZE;
+            if (file.size > maxSize) {
+              throw new Error(
+                `File too large. Max size: ${(maxSize / 1024 / 1024).toFixed(0)}MB`
+              );
+            }
+
+            const result = fileType === "image"
+              ? await uploadImage(file, container, generateThumbnail, setProgress)
+              : await uploadVideo(file, container, setProgress);
+
+            onUploadComplete(result);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Upload failed";
+            failures.push(`${file.name}: ${message}`);
+          }
         }
-
-        let result: UploadResult;
-
-        if (fileType === "image") {
-          // Use ImageUploader logic
-          result = await uploadImage(
-            file,
-            container,
-            generateThumbnail,
-            setProgress
-          );
-        } else {
-          // Use VideoUploader logic
-          result = await uploadVideo(
-            file,
-            container,
-            setProgress
-          );
-        }
-
-        onUploadComplete(result);
+        const batchError = failures.length > 0
+          ? `Some files failed to upload: ${failures.join("; ")}`
+          : null;
+        setError(batchError);
+        if (batchError) onUploadError?.(batchError);
+      } finally {
         setCurrentFile(null);
         setProgress(0);
-
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Upload failed";
-        setError(message);
-        onUploadError?.(message);
-      } finally {
         setUploading(false);
       }
     },
-    [container, generateThumbnail, onUploadComplete, onUploadError, disabled, uploading]
+    [container, generateThumbnail, onUploadComplete, onUploadStart, onUploadError, disabled, uploading]
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -311,7 +304,7 @@ async function uploadVideo(
     container,
     size: file.size,
     type: "video" as const,
-    // include duration if you want to persist it
+    duration: Math.round(duration),
     width: video.videoWidth,
     height: video.videoHeight,
   };

@@ -1,11 +1,27 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/app/lib/auth-client";
 import { AuthShell, AuthButton, AuthLink, AlertBox, OTPInput } from "@/components/auth/AuthUi";
 
 export default function TwoFactorPage() {
+  return (
+    <Suspense
+      fallback={
+        <AuthShell title="Two-factor verification">
+          <p className="text-center text-[12px]" style={{ color: "rgba(240,234,255,0.4)" }}>
+            Loading verification…
+          </p>
+        </AuthShell>
+      }
+    >
+      <TwoFactorForm />
+    </Suspense>
+  );
+}
+
+function TwoFactorForm() {
   const router       = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl  = searchParams.get("callbackUrl") ?? "/dashboard";

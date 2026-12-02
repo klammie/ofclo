@@ -1,6 +1,6 @@
 import { db } from "@/db";
-import { posts, subscriptions, creators, user, profiles, likes, ppvUnlocks } from "@/db/schema";
-import { sql } from "drizzle-orm";
+import { posts, postMedia, subscriptions, creators, user, profiles, likes, bookmarks, ppvUnlocks } from "@/db/schema";
+import { asc, inArray, sql } from "drizzle-orm";
 
 export async function getFeedPosts(userId: string, page: number = 1, limit: number = 20) {
   const offset = (page - 1) * limit;
@@ -22,6 +22,7 @@ export async function getFeedPosts(userId: string, page: number = 1, limit: numb
     comment_count: number;
     created_at: number;
     is_liked: number;
+    is_bookmarked: number;
   }>(sql`
     SELECT 
       p.id as post_id,
@@ -53,7 +54,11 @@ export async function getFeedPosts(userId: string, page: number = 1, limit: numb
       EXISTS(
         SELECT 1 FROM ${likes} l 
         WHERE l.post_id = p.id AND l.user_id = ${userId}
-      ) as is_liked
+      ) as is_liked,
+      EXISTS(
+        SELECT 1 FROM ${bookmarks} b
+        WHERE b.post_id = p.id AND b.user_id = ${userId}
+      ) as is_bookmarked
     FROM ${posts} p
     JOIN ${creators} c ON p.creator_id = c.id
     JOIN ${subscriptions} s ON c.id = s.creator_id
@@ -62,10 +67,31 @@ export async function getFeedPosts(userId: string, page: number = 1, limit: numb
     WHERE s.user_id = ${userId}
       AND s.status = 'active'
       AND p.status = 'published'
+      AND c.is_archived = 0
     ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.created_at DESC
     LIMIT ${limit}
     OFFSET ${offset}
   `);
+
+  const postIds = results.map((row) => row.post_id);
+  const mediaRows = postIds.length > 0
+    ? await db.select({
+        postId: postMedia.postId,
+        sortOrder: postMedia.sortOrder,
+        mediaType: postMedia.mediaType,
+        mediaUrl: postMedia.mediaUrl,
+        thumbnailUrl: postMedia.thumbnailUrl,
+        duration: postMedia.duration,
+      }).from(postMedia)
+        .where(inArray(postMedia.postId, postIds))
+        .orderBy(asc(postMedia.sortOrder))
+    : [];
+  const mediaByPost = new Map<string, typeof mediaRows>();
+  for (const media of mediaRows) {
+    const items = mediaByPost.get(media.postId) ?? [];
+    items.push(media);
+    mediaByPost.set(media.postId, items);
+  }
 
   return results.map(row => ({
     id: row.post_id,
@@ -80,11 +106,13 @@ export async function getFeedPosts(userId: string, page: number = 1, limit: numb
     mediaType: row.media_type, // ✅ FIXED
     mediaUrl: row.media_url,
     thumbnailUrl: row.thumbnail_url,
+    mediaItems: mediaByPost.get(row.post_id) ?? [],
     isLocked: Boolean(row.is_locked),
     ppvPrice: row.ppv_price ? parseFloat(row.ppv_price) : null,
     likeCount: row.like_count,
     commentCount: row.comment_count,
     createdAt: new Date(row.created_at),
     isLiked: Boolean(row.is_liked),
+    isBookmarked: Boolean(row.is_bookmarked),
   }));
 }

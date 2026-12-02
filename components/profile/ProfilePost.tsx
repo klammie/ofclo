@@ -70,6 +70,13 @@ interface Post {
   isLiked?:     boolean;
   isBookmarked?: boolean;
   giftCount?:   number;
+  mediaItems?: {
+    sortOrder: number;
+    mediaType: "image" | "video";
+    mediaUrl: string;
+    thumbnailUrl?: string | null;
+    duration?: number | null;
+  }[];
 }
 
 interface Comment {
@@ -228,12 +235,25 @@ export function ProfilePost({
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [giftFloat,    setGiftFloat]    = useState<(GiftAnimationInfo & { id: number }) | null>(null);
   const giftFloatSequence = useRef(0);
+  const [mediaSlide, setMediaSlide] = useState(0);
+  const mediaTouchStart = useRef<number | null>(null);
+  const ignoreMediaClick = useRef(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const lastTap = useRef(0);
 
   const timeAgo = timeAgoStr(post.createdAt);
 
   const canView = isOwner || isSubscribed || !post.isLocked;
+  const mediaItems = post.mediaItems?.length
+    ? post.mediaItems
+    : [{
+        sortOrder: 0,
+        mediaType: post.mediaType,
+        mediaUrl: post.mediaUrl ?? "",
+        thumbnailUrl: post.thumbnailUrl,
+      }];
+  const slideIndex = Math.min(mediaSlide, Math.max(mediaItems.length - 1, 0));
+  const activeMedia = mediaItems[slideIndex];
 
   // ── Like ──────────────────────────────────────────────────────────────────
   const handleLike = useCallback(async () => {
@@ -271,6 +291,10 @@ export function ProfilePost({
 
   // ── Double-tap to like ────────────────────────────────────────────────────
   const handleMediaTap = useCallback(() => {
+    if (ignoreMediaClick.current) {
+      ignoreMediaClick.current = false;
+      return;
+    }
     const now = Date.now();
     if (now - lastTap.current < 300) {
       if (!isLiked) handleLike();
@@ -280,6 +304,20 @@ export function ProfilePost({
     }
     lastTap.current = now;
   }, [canView, currentUserId, isLiked, handleLike, post.id]);
+
+  function handleMediaTouchStart(e: React.TouchEvent<HTMLDivElement>) {
+    mediaTouchStart.current = e.touches[0].clientX;
+  }
+
+  function handleMediaTouchEnd(e: React.TouchEvent<HTMLDivElement>) {
+    if (mediaTouchStart.current == null || mediaItems.length < 2) return;
+    const delta = e.changedTouches[0].clientX - mediaTouchStart.current;
+    mediaTouchStart.current = null;
+    if (Math.abs(delta) <= 40) return;
+    setMediaSlide((slide) => Math.max(0, Math.min(mediaItems.length - 1, slide + (delta < 0 ? 1 : -1))));
+    ignoreMediaClick.current = true;
+    setTimeout(() => { ignoreMediaClick.current = false; }, 350);
+  }
 
   // ── Gift float ────────────────────────────────────────────────────────────
   const handleGiftSent = useCallback((gift: GiftAnimationInfo) => {
@@ -343,8 +381,10 @@ export function ProfilePost({
         {/* ── Media ── */}
         <div
           className="relative w-full overflow-hidden cursor-pointer"
-          style={{ borderRadius: 16 }}
+          style={{ borderRadius: 16, background: "#0d0d1a" }}
           onClick={handleMediaTap}
+          onTouchStart={handleMediaTouchStart}
+          onTouchEnd={handleMediaTouchEnd}
         >
           {/* Locked overlay */}
           {post.isLocked && !canView && (
@@ -369,26 +409,73 @@ export function ProfilePost({
             </div>
           )}
 
-          {post.mediaType === "video" ? (
+          {activeMedia.mediaType === "video" ? (
             <video
-              src={post.mediaUrl ?? undefined}
-              poster={post.thumbnailUrl ?? undefined}
+              key={activeMedia.mediaUrl}
+              src={activeMedia.mediaUrl ?? undefined}
+              poster={activeMedia.thumbnailUrl ?? undefined}
               controls={canView}
               playsInline
-              className="w-full object-cover"
+              className="w-full object-contain"
               style={{ maxHeight: 680, minHeight: 320, background: "#0d0d1a" }}
             />
           ) : (
             <img
-              src={canView ? (post.mediaUrl ?? "") : (post.thumbnailUrl ?? post.mediaUrl ?? "")}
+              src={canView ? (activeMedia.mediaUrl ?? "") : (activeMedia.thumbnailUrl ?? activeMedia.mediaUrl ?? "")}
               alt={post.title ?? "Post"}
-              className="w-full object-cover"
+              className="w-full object-contain"
               style={{
                 maxHeight: 680,
                 minHeight: 320,
+                background: "#0d0d1a",
                 filter:    post.isLocked && !canView ? "blur(18px) brightness(0.5)" : "none",
               }}
             />
+          )}
+
+          {mediaItems.length > 1 && canView && (
+            <>
+              <div className="absolute top-3 right-3 z-10 rounded-full px-2.5 py-1 text-[11px] font-black text-white"
+                style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(4px)" }}>
+                {slideIndex + 1} / {mediaItems.length}
+              </div>
+              {slideIndex > 0 && (
+                <button type="button" aria-label="Previous media"
+                  onClick={(e) => { e.stopPropagation(); setMediaSlide((slide) => Math.max(0, slide - 1)); }}
+                  onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}
+                  className="absolute left-3 top-1/2 z-10 size-9 -translate-y-1/2 rounded-full flex items-center justify-center text-white"
+                  style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M15 19l-7-7 7-7"/>
+                  </svg>
+                </button>
+              )}
+              {slideIndex < mediaItems.length - 1 && (
+                <button type="button" aria-label="Next media"
+                  onClick={(e) => { e.stopPropagation(); setMediaSlide((slide) => Math.min(mediaItems.length - 1, slide + 1)); }}
+                  onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}
+                  className="absolute right-3 top-1/2 z-10 size-9 -translate-y-1/2 rounded-full flex items-center justify-center text-white"
+                  style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+              )}
+              <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5">
+                {mediaItems.map((item, index) => (
+                  <button key={`${item.sortOrder}-${item.mediaUrl}`} type="button"
+                    aria-label={`Show media ${index + 1}`}
+                    onClick={(e) => { e.stopPropagation(); setMediaSlide(index); }}
+                    onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}
+                    className="rounded-full transition-all"
+                    style={{
+                      width: index === slideIndex ? 18 : 6,
+                      height: 6,
+                      background: index === slideIndex ? "#fff" : "rgba(255,255,255,0.55)",
+                    }} />
+                ))}
+              </div>
+            </>
           )}
 
           {/* Double-tap heart float */}
@@ -447,9 +534,6 @@ export function ProfilePost({
 
             {/* Gift */}
             <div className="flex items-center gap-1.5">
-              {/* Gift overlay — shows gifted items */}
-              <PostGiftOverlay postId={post.id} initialTotal={post.giftCount ?? 0} />
-
               <button
                 onClick={() => {
                   if (!currentUserId) { router.push("/login"); return; }
@@ -469,6 +553,9 @@ export function ProfilePost({
                   <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>
                 </svg>
               </button>
+
+              {/* Gift overlay — shows gifted items */}
+              <PostGiftOverlay postId={post.id} initialTotal={post.giftCount ?? 0} />
             </div>
           </div>
 
@@ -507,7 +594,7 @@ export function ProfilePost({
               >
                 {creator.name}
               </a>
-              {post.isLocked && !canView ? (
+              {post.isLocked && !post.ppvPrice && !canView ? (
                 <span style={{ color: MUTED }}>🔒 Subscribe to read…</span>
               ) : (
                 // Show description only — identical to PostCard feed behaviour

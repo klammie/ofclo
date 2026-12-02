@@ -11,6 +11,7 @@ import {
 import { getUserCoinBalance } from "@/lib/shop.service";
 import { getSubscriptionPrice } from "@/lib/subscription-pricing.service";
 import { grantStatusXp, STATUS_XP_REWARDS } from "@/lib/status-xp.service";
+import { getPlanPrice, type CreatorSubscriptionPlan } from "@/lib/creator-subscription-pricing";
 
 export class SubscriptionCoinError extends Error {
   constructor(
@@ -133,9 +134,14 @@ export async function subscribeWithCoins(
   userId: string,
   creatorId: string,
   tier: "standard" | "vip",
+  plan?: CreatorSubscriptionPlan,
 ) {
   const creator = await db.query.creators.findFirst({
-    where: and(eq(creators.id, creatorId), eq(creators.status, "active")),
+    where: and(
+      eq(creators.id, creatorId),
+      eq(creators.status, "active"),
+      eq(creators.isArchived, false),
+    ),
   });
   if (!creator) {
     throw new SubscriptionCoinError("Creator not found or inactive.", "CREATOR_NOT_FOUND", 404);
@@ -168,26 +174,35 @@ export async function subscribeWithCoins(
   }
 
   let pricing: Awaited<ReturnType<typeof getSubscriptionPrice>>;
+  let months = 1;
   try {
     pricing = await getSubscriptionPrice(userId, creatorId, tier);
     if (!Number.isSafeInteger(pricing.finalPrice) || pricing.finalPrice < 0) {
       throw new SubscriptionCoinError("Invalid subscription price.", "INVALID_TIER", 400);
     }
 
+    // Apply multi-month plan pricing if provided
+    let finalPrice = pricing.finalPrice;
+    if (plan) {
+      const planPricing = getPlanPrice(pricing.finalPrice, plan);
+      finalPrice = planPricing.totalPrice;
+      months = planPricing.totalPrice / planPricing.monthlyPrice;
+    }
+
     const coinsBalance = await getUserCoinBalance(userId);
-    if (coinsBalance < pricing.finalPrice) {
+    if (coinsBalance < finalPrice) {
       throw new SubscriptionCoinError(
-        `You need ${pricing.finalPrice} coins, but have ${coinsBalance}.`,
+        `You need ${finalPrice} coins, but have ${coinsBalance}.`,
         "INSUFFICIENT_COINS",
         402,
-        pricing.finalPrice,
+        finalPrice,
       );
     }
 
     const subscriptionId = existing?.id ?? randomUUID();
-    const charge = await chargeCoins(userId, pricing.finalPrice, subscriptionId);
+    const charge = await chargeCoins(userId, finalPrice, subscriptionId);
     const now = new Date();
-    const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const periodEnd = new Date(now.getTime() + months * 30 * 24 * 60 * 60 * 1000);
 
     try {
       const values = {
@@ -244,7 +259,7 @@ export async function subscribeWithCoins(
       };
     } catch (error) {
       if (charge.transactionId) {
-        await refundFailedSubscription(userId, pricing.finalPrice, charge.transactionId, subscriptionId);
+        await refundFailedSubscription(userId, finalPrice, charge.transactionId, subscriptionId);
       }
       throw error;
     }

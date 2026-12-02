@@ -27,7 +27,7 @@ export const auth = betterAuth({
   // ── Email + Password auth ─────────────────────────────────────────────────
   emailAndPassword: {
     enabled:                  true,
-    requireEmailVerification: false,
+    requireEmailVerification: true,
     minPasswordLength:        8,
     maxPasswordLength:        128,
   },

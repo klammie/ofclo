@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
       .where(
         and(
           eq(creators.status, "active"),
+          eq(creators.isArchived, false),
           or(
             like(user.name,        `%${q}%`),
             like(profiles.username, `%${q}%`),

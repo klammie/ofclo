@@ -226,6 +226,7 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
   const [website,       setWebsite]       = useState("");
   const [standardPrice, setStandardPrice] = useState("");
   const [vipPrice,      setVipPrice]      = useState("");
+  const [rarity,        setRarity]        = useState("common");
   const [sendEmail,     setSendEmail]     = useState(true);
 
   const handleNameChange = (v: string) => {
@@ -259,6 +260,7 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
           website:          website.trim()   || undefined,
           standardPrice:    standardPrice ? Number(standardPrice) : undefined,
           vipPrice:         vipPrice      ? Number(vipPrice)      : undefined,
+          rarity:           rarity,
           sendWelcomeEmail: sendEmail,
         }),
       });
@@ -275,7 +277,7 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
       setSaving(false);
     }
   }, [name, email, username, password, bio, avatarUrl, coverUrl, location,
-      website, standardPrice, vipPrice, sendEmail, onCreated]);
+      website, standardPrice, vipPrice, rarity, sendEmail, onCreated]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -480,6 +482,33 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
                 </div>
               </Field>
 
+              <Field label="Creator Rarity">
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { value: "common", label: "Common", emoji: "⚪", desc: "Standard creators" },
+                    { value: "rare", label: "Rare", emoji: "🔵", desc: "Premium creators" },
+                    { value: "epic", label: "Epic", emoji: "🟣", desc: "Top-tier creators" },
+                    { value: "legendary", label: "Legendary", emoji: "🌟", desc: "Elite creators" },
+                  ].map((r) => (
+                    <button
+                      key={r.value}
+                      onClick={() => setRarity(r.value)}
+                      className="p-3 rounded-xl border text-left transition-all"
+                      style={{
+                        background: rarity === r.value ? "rgba(124,58,237,0.15)" : "rgba(255,255,255,0.02)",
+                        borderColor: rarity === r.value ? "#7c3aed" : BORDER,
+                      }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-[16px]">{r.emoji}</span>
+                        <span className="text-[12px] font-black" style={{ color: TEXT }}>{r.label}</span>
+                      </div>
+                      <p className="text-[9px] mt-1" style={{ color: MUTED }}>{r.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </Field>
+
               <div className="rounded-3xl border px-4 py-3"
                 style={{ background: "rgba(124,58,237,0.06)", borderColor: "rgba(124,58,237,0.2)" }}>
                 <p className="text-[11px]" style={{ color: MUTED }}>
@@ -529,6 +558,16 @@ export function CreateCreatorModal({ onClose, onCreated }: CreateCreatorModalPro
                         {vipPrice ? `${Math.round(Number(vipPrice))} coins/mo` : "Not set"}
                       </p>
                     </div>
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border p-4" style={{ background: "rgba(255,255,255,0.02)", borderColor: BORDER }}>
+                  <p className="text-[9px] font-black uppercase tracking-widest mb-2" style={{ color: MUTED }}>Rarity</p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[18px]">
+                      {rarity === "common" ? "⚪" : rarity === "rare" ? "🔵" : rarity === "epic" ? "🟣" : "🌟"}
+                    </span>
+                    <p className="text-[15px] font-black capitalize" style={{ color: TEXT }}>{rarity}</p>
                   </div>
                 </div>
 

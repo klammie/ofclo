@@ -7,6 +7,9 @@ import { useRouter } from "next/navigation";
 import { ProfilePost } from "./ProfilePost";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { emitStatusXpEarned } from "@/lib/status-xp.client";
+import { showAppToast } from "@/components/ui/app-toast";
+import { CreatorSubscriptionPlanDialog } from "@/components/subscriptions/CreatorSubscriptionPlanDialog";
+import { type CreatorSubscriptionPlan, getPlanPrice } from "@/lib/creator-subscription-pricing";
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const V      = "#7c3aed";
@@ -500,6 +503,9 @@ export function CreatorProfilePublic({
   const [activeTab, setActiveTab]       = useState<Tab>("posts");
   const [isSubscribing, setSubscribing] = useState(false);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
+  const [selectedSubscriptionPlan, setSelectedSubscriptionPlan] = useState<CreatorSubscriptionPlan>("yearly");
+  const [isSubscriptionDialogOpen, setIsSubscriptionDialogOpen] = useState(false);
+  const [pendingTier, setPendingTier] = useState<"standard" | "vip" | null>(null);
 
   const rarity = getRarity(profile.subscriberCount);
   const r      = RARITY[rarity];
@@ -510,26 +516,40 @@ export function CreatorProfilePublic({
 
   const mediaCount = profile.mediaCount ?? posts.filter((p) => p.mediaType === "image" || p.mediaType === "video").length;
   const totalLikes = profile.likeCount ?? posts.reduce((sum, p) => sum + p.likeCount, 0);
+  const yearlyPrice = getPlanPrice(profile.standardPrice ?? 0, "yearly").monthlyPrice;
+  const yearlyTotal = Math.round(yearlyPrice * 12);
 
   const handleSubscribe = useCallback(async (tier: "standard" | "vip") => {
     if (!currentUserId) { router.push("/login"); return; }
+    setPendingTier(tier);
+    setIsSubscriptionDialogOpen(true);
+  }, [currentUserId, router]);
+
+  const handlePurchaseSubscription = useCallback(async () => {
+    if (!pendingTier || !currentUserId) return;
     setSubscribing(true);
     try {
       const res = await fetch("/api/subscriptions/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ creatorId: profile.creatorId, tier }),
+        body: JSON.stringify({
+          creatorId: profile.creatorId,
+          tier: pendingTier,
+          plan: selectedSubscriptionPlan,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to subscribe.");
       emitStatusXpEarned(data.statusXpAwarded);
+      showAppToast("Successfully subscribed!", "success", "✨");
+      setIsSubscriptionDialogOpen(false);
       router.refresh();
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Failed to subscribe.");
+      showAppToast(error instanceof Error ? error.message : "Failed to subscribe.", "error");
     } finally {
       setSubscribing(false);
     }
-  }, [currentUserId, profile.creatorId, router]);
+  }, [pendingTier, currentUserId, profile.creatorId, selectedSubscriptionPlan, router]);
 
   const handleMessage = () => {
     if (!currentUserId) { router.push("/login"); return; }
@@ -617,7 +637,7 @@ export function CreatorProfilePublic({
               <button onClick={scrollToPricing}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-black text-white transition-all hover:opacity-90"
                 style={{ background: GRAD, boxShadow: "0 4px 16px rgba(124,58,237,0.35)" }}>
-                Subscribe · {Math.round(profile.standardPrice)} coins/mo
+                Subscribe · {Math.round(yearlyPrice)} coins/mo
               </button>
             ) : null}
 
@@ -733,12 +753,12 @@ export function CreatorProfilePublic({
                     </p>
                   </div>
                   {profile.standardPrice != null && (
-                    <SubCard tier="standard" price={profile.standardPrice}
+                    <SubCard tier="standard" price={getPlanPrice(profile.standardPrice, "yearly").monthlyPrice}
                       features={["All posts & photos", "Direct messaging", "Early access to new content"]}
                       onSubscribe={() => handleSubscribe("standard")} isSubscribing={isSubscribing} />
                   )}
                   {profile.vipPrice != null && (
-                    <SubCard tier="vip" price={profile.vipPrice}
+                    <SubCard tier="vip" price={getPlanPrice(profile.vipPrice, "yearly").monthlyPrice}
                       features={["Everything in Standard", "Full 4K video archive", "Priority DMs", "Custom content requests"]}
                       onSubscribe={() => handleSubscribe("vip")} isSubscribing={isSubscribing} isPopular />
                   )}
@@ -795,6 +815,17 @@ export function CreatorProfilePublic({
           onLike={handleLike}
         />
       )}
+
+      {/* ── Subscription plan dialog ── */}
+      <CreatorSubscriptionPlanDialog
+        open={isSubscriptionDialogOpen}
+        selectedPlan={selectedSubscriptionPlan}
+        basePrice={pendingTier === "vip" ? (profile.vipPrice ?? profile.standardPrice ?? 0) : (profile.standardPrice ?? 0)}
+        isPurchasing={isSubscribing}
+        onSelectPlan={setSelectedSubscriptionPlan}
+        onPurchase={handlePurchaseSubscription}
+        onClose={() => setIsSubscriptionDialogOpen(false)}
+      />
     </div>
   );
 }
